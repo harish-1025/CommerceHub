@@ -57,9 +57,12 @@ class GatewayIT extends AuthServerFixture {
     void storefrontUsesDiscoveredServicesAndOnlyForwardsAuthorizedRequests() throws Exception {
         try (var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
              var gateway = GatewayProcess.start("api-gateway", gatewaySettings());
+             var cart = GatewayProcess.start("cart-service", serviceSettings("cart"));
              var user = GatewayProcess.start("User-Service", serviceSettings("users"))) {
             awaitStatus(http, "/actuator/health", 200, gateway);
             String customerToken;
+            String cartToken;
+            long productId;
             int catalogPort = availablePort();
             var catalogSettings = serviceSettings("catalog");
             catalogSettings.put("SERVER_PORT", Integer.toString(catalogPort));
@@ -75,7 +78,10 @@ class GatewayIT extends AuthServerFixture {
                 awaitStatus(http, "/api/v1/inventory/availability/UNSTOCKED", 404, inventory);
                 var scenarios = new StorefrontLifecycles(EDGE, accounts);
                 scenarios.customerAndStaffManageProfiles();
-                scenarios.sellerPublishesAndStaffStocksAProduct();
+                productId = scenarios.sellerPublishesAndStaffStocksAProduct();
+                cartToken = cartToken("cart.self");
+                awaitReadStatus(http, EDGE + "/api/v1/cart", cartToken, 200, cart);
+                verifyCart(productId, customerToken, cartToken, cart);
                 verifyInventoryAndRateLimit(http, inventory);
                 verifyCors(http);
                 for (String path : new String[]{"/internal/v1/reservations", "/eureka/apps", "/actuator/gateway/routes"}) {
@@ -83,6 +89,14 @@ class GatewayIT extends AuthServerFixture {
                 }
             }
             awaitStatus(http, "/api/v1/products", 503, gateway);
+            String cartUrl = EDGE + "/api/v1/cart";
+            String itemUrl = cartUrl + "/items/" + productId;
+            assertThat(shopper.json("PUT", itemUrl, "{\"quantity\":1}", cartToken).statusCode()).isEqualTo(503);
+            assertThat(body(shopper.json("GET", cartUrl, null, cartToken), 200).required("subtotal").decimalValue())
+                    .isEqualByComparingTo("63");
+            assertThat(shopper.json("DELETE", itemUrl, null, cartToken).statusCode()).isEqualTo(204);
+            assertThat(shopper.json("DELETE", cartUrl, null, cartToken).statusCode()).isEqualTo(204);
+            assertThat(body(shopper.json("GET", cartUrl, null, cartToken), 200).required("items").size()).isZero();
             String sellerRoute = EDGE + "/api/v1/seller/products/1";
             assertThat(shopper.json("GET", sellerRoute, null, customerToken).statusCode()).isEqualTo(401);
             var productTokens = body(shopper.signIn("gateway-shopper@example.org", "commercehub-web-product-service",
@@ -95,6 +109,37 @@ class GatewayIT extends AuthServerFixture {
             var signup = JSON.writeValueAsString(Map.of("email", "redis-outage@example.org", "password", PASSWORD));
             body(shopper.json("POST", EDGE + "/api/v1/auth/accounts", signup, null), 201);
         }
+    }
+
+    private String cartToken(String scope) throws Exception {
+        return body(shopper.signIn("gateway-shopper@example.org", "commercehub-web-cart-service", CART_SECRET, scope),
+                200).required("access_token").asString();
+    }
+
+    private void verifyCart(long productId, String userToken, String token, GatewayProcess cart) throws Exception {
+        String url = EDGE + "/api/v1/cart";
+        String item = url + "/items/" + productId;
+        assertThat(shopper.json("GET", url, null, null).statusCode()).isEqualTo(401);
+        assertThat(shopper.json("GET", url, null, userToken).statusCode()).isEqualTo(401);
+        assertThat(shopper.json("GET", url, null, cartToken("openid")).statusCode()).isEqualTo(403);
+        // Absolute quantity makes the first write safe to repeat while Cart discovers its dependencies.
+        await(() -> shopper.json("PUT", item, "{\"quantity\":2}", token).statusCode(), 200, cart, item);
+        var same = body(shopper.json("PUT", item, "{\"quantity\":2}", token), 200);
+        assertThat(same.required("subtotal").decimalValue()).isEqualByComparingTo("42");
+        assertThat(same.at("/items/0/name").asString()).isEqualTo("Trail Guide");
+        var changed = body(shopper.json("PUT", item, "{\"quantity\":3}", token), 200);
+        assertThat(changed.at("/items/0/quantity").asInt()).isEqualTo(3);
+        assertThat(shopper.json("PUT", item, "{\"quantity\":8}", token).statusCode()).isEqualTo(409);
+        assertThat(body(shopper.json("GET", EDGE + "/api/v1/inventory/availability/EDGE-GUIDE", null, null), 200)
+                .required("available").asLong()).isEqualTo(7);
+
+        var other = new OAuthTestClient();
+        String email = "second-cart-shopper@example.org";
+        body(other.register(email), 201);
+        var tokens = body(other.signIn(email, "commercehub-web-cart-service", CART_SECRET, "cart.self"), 200);
+        String otherToken = tokens.required("access_token").asString();
+        assertThat(body(other.json("GET", url, null, otherToken), 200).required("items").size()).isZero();
+        assertThat(other.json("DELETE", url, null, otherToken).statusCode()).isEqualTo(204);
     }
 
     private String verifyCustomerFlow(HttpClient http, GatewayProcess user) throws Exception {

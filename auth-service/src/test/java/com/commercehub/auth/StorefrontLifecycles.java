@@ -85,7 +85,7 @@ final class StorefrontLifecycles {
         request("GET", store, token, null, 404);
     }
 
-    void sellerPublishesAndStaffStocksAProduct() throws Exception {
+    long sellerPublishesAndStaffStocksAProduct() throws Exception {
         var merchant = register("merchant", AccountRole.SELLER);
         var employee = register("warehouse", AccountRole.STAFF);
         String seller = merchant.token("commercehub-web-product-service", PRODUCT_SECRET, "catalog.write");
@@ -115,6 +115,7 @@ final class StorefrontLifecycles {
         assertThat(search.at("/items/0/id").asLong()).isEqualTo(id);
 
         stockLedger(sku, id, warehouse);
+        return id;
     }
 
     private void stockLedger(String sku, long productId, String staff) throws Exception {

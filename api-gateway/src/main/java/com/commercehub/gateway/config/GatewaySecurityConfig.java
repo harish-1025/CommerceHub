@@ -32,10 +32,11 @@ public class GatewaySecurityConfig {
     SecurityWebFilterChain protectedRoutes(ServerHttpSecurity http, ReactiveJwtDecoder decoder,
                                            @Value("${gateway.audiences.user}") String userAudience,
                                            @Value("${gateway.audiences.product}") String productAudience,
-                                           @Value("${gateway.audiences.inventory}") String inventoryAudience) {
+                                           @Value("${gateway.audiences.inventory}") String inventoryAudience,
+                                           @Value("${gateway.audiences.cart}") String cartAudience) {
         var managers = Map.of(Backend.USER, manager(decoder, userAudience),
                 Backend.PRODUCT, manager(decoder, productAudience),
-                Backend.INVENTORY, manager(decoder, inventoryAudience));
+                Backend.INVENTORY, manager(decoder, inventoryAudience), Backend.CART, manager(decoder, cartAudience));
 
         return apiSecurity(http)
                 .securityMatcher(matching(route -> !route.isPublic()))

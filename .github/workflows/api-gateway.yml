@@ -26,7 +26,7 @@ jobs:
       - name: Package registry and downstream services
         run: |
           set -o pipefail
-          for service in discovery-server User-Service product-service inventory-service; do
+          for service in discovery-server User-Service product-service inventory-service cart-service; do
             bash api-gateway/mvnw --batch-mode --no-transfer-progress -f "$service/pom.xml" -DskipTests package 2>&1 | tee -a "$RUNNER_TEMP/gateway-maven.log"
           done
       - name: Verify the storefront with Auth, Eureka, Redis and PostgreSQL
@@ -40,8 +40,8 @@ jobs:
             awk '/Tests run:.* -- in com\.commercehub\./ {print "::notice::" $0}
                  /\[ERROR\]|Caused by:|expected:|but was:/ {print "::error::" $0}' "$RUNNER_TEMP/gateway-maven.log" | head -c 18000 || true
           fi
-          if [[ -f auth-service/target/gateway-logs/api-gateway.log ]]; then
-            awk '/APPLICATION FAILED TO START|Caused by:|required a bean|could not be found/ {print "::warning::" $0}' auth-service/target/gateway-logs/api-gateway.log | head -c 4000 || true
+          if compgen -G "auth-service/target/gateway-logs/*.log" > /dev/null; then
+            awk '/APPLICATION FAILED TO START|Caused by:|required a bean|could not be found/ {print "::warning::" $0}' auth-service/target/gateway-logs/*.log | head -c 4000 || true
           fi
       - uses: actions/upload-artifact@v6
         if: always()

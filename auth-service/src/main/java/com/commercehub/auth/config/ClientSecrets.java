@@ -14,11 +14,20 @@ record ClientSecrets(
         @NotBlank @Size(min = 16, max = 72) String user,
         @NotBlank @Size(min = 16, max = 72) String product,
         @NotBlank @Size(min = 16, max = 72) String inventory,
-        @NotBlank @Size(min = 16, max = 72) String order) {
+        @NotBlank @Size(min = 16, max = 72) String order,
+        @Size(min = 16, max = 72) String cart) {
+
+    ClientSecrets {
+        if ("".equals(cart)) {
+            cart = null;
+        }
+    }
 
     @AssertTrue(message = "Each OAuth client needs a distinct secret")
     public boolean isDistinct() {
-        return Stream.of(user, product, inventory, order).distinct().count() == 4;
+        var configured = Stream.of(user, product, inventory, order, cart)
+                .filter(java.util.Objects::nonNull).toList();
+        return (cart == null || !cart.isBlank()) && configured.stream().distinct().count() == configured.size();
     }
 
     @Override
