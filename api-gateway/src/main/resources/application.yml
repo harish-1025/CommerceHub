@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: api-gateway
+  main:
+    web-application-type: reactive
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI:http://localhost:9000}
+  data:
+    redis:
+      host: ${GATEWAY_REDIS_HOST:127.0.0.1}
+      port: ${GATEWAY_REDIS_PORT:6379}
+      connect-timeout: 2s
+      timeout: 2s
+  cloud:
+    gateway:
+      server:
+        webflux:
+          discovery:
+            locator:
+              enabled: false
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 8s
+
+server:
+  port: ${GATEWAY_PORT:8080}
+
+gateway:
+  allowed-origins: ${GATEWAY_ALLOWED_ORIGINS:http://localhost:3000}
+  audiences:
+    user: ${OIDC_AUDIENCE:user-service}
+    product: ${PRODUCT_OIDC_AUDIENCE:product-service}
+    inventory: ${INVENTORY_OIDC_AUDIENCE:inventory-service}
+  rate-limit:
+    per-second: ${GATEWAY_REQUESTS_PER_SECOND:20}
+    burst: ${GATEWAY_BURST_CAPACITY:40}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVICE_URL:http://127.0.0.1:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    instance-id: ${spring.application.name}:${spring.application.instance_id:${random.uuid}}
+    health-check-url-path: /actuator/health
+    status-page-url-path: /actuator/health
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

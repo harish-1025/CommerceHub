@@ -1,0 +1,15 @@
+package com.commercehub.gateway.routing;
+
+public enum Backend {
+    AUTH("auth-service"), USER("user-service"), PRODUCT("product-service"), INVENTORY("inventory-service");
+
+    private final String serviceId;
+
+    Backend(String serviceId) {
+        this.serviceId = serviceId;
+    }
+
+    public String serviceId() {
+        return serviceId;
+    }
+}
