@@ -1,7 +1,7 @@
 package com.commercehub.auth.security;
 
+import java.util.Collections;
 import java.util.HashSet;
-import java.util.List;
 import java.util.UUID;
 
 import com.commercehub.auth.repository.AccountRepository;
@@ -38,6 +38,6 @@ public class AccessTokenPolicy implements OAuth2TokenCustomizer<JwtEncodingConte
                 throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_SCOPE);
             }
         }
-        context.getClaims().audience(List.of(ServiceAudience.forClient(clientId).audience()));
+        context.getClaims().audience(Collections.singletonList(ServiceAudience.forClient(clientId).audience()));
     }
 }
