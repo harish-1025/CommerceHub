@@ -7,7 +7,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "users")
+@Table(name = "users", uniqueConstraints = @jakarta.persistence.UniqueConstraint(
+        name = "uk_users_identity", columnNames = {"identity_issuer", "identity_subject"}))
 public class User extends BaseEntity {
 
     @Column(nullable = false, length = 100)
@@ -16,7 +17,18 @@ public class User extends BaseEntity {
     @Column(nullable = false, unique = true, length = 150)
     private String email;
 
-    @Column(length = 15)
+    @Column(name = "identity_issuer", updatable = false)
+    private String identityIssuer;
+
+    @Column(name = "identity_subject", updatable = false)
+    private String identitySubject;
+
+    public void bindIdentity(String issuer, String subject) {
+        this.identityIssuer = issuer;
+        this.identitySubject = subject;
+    }
+
+    @Column(length = 16)
     private String phoneNumber;
 
     @Enumerated(EnumType.STRING)
