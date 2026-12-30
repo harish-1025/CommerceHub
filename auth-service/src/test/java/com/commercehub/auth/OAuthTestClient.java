@@ -52,21 +52,26 @@ class OAuthTestClient {
     }
 
     HttpResponse<String> signIn(String email, String clientId, String clientSecret, String scope) throws Exception {
+        return exchange(authorize(email, clientId, scope, false), clientId, clientSecret);
+    }
+
+    record AuthorizationCode(String value, String verifier) {}
+
+    AuthorizationCode authorize(String email, String clientId, String scope, boolean formPost) throws Exception {
         byte[] bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
         String verifier = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         String challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(
                 MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
-        String authorize = AuthServerFixture.ISSUER + "/oauth2/authorize?" + form(Map.of(
+        var parameters = Map.of(
                 "response_type", "code", "client_id", clientId, "redirect_uri", AuthServerFixture.CALLBACK,
-                "scope", scope, "code_challenge_method", "S256", "code_challenge", challenge, "state", "test-state"));
+                "scope", scope, "code_challenge_method", "S256", "code_challenge", challenge, "state", "test-state");
 
-        HttpResponse<String> response = getHtml(authorize);
+        HttpResponse<String> response = formPost ? postForm("/oauth2/authorize", parameters, null)
+                : getHtml(AuthServerFixture.ISSUER + "/oauth2/authorize?" + form(parameters));
         if (location(response).getPath().equals("/login")) {
             String loginForm = getHtml(location(response).toString()).body();
-            var csrf = Pattern.compile("name=\"_csrf\"[^>]*value=\"([^\"]+)\"").matcher(loginForm);
-            assertThat(csrf.find()).as("login form has CSRF token").isTrue();
-            response = postForm("/login", Map.of("username", email, "password", PASSWORD, "_csrf", csrf.group(1)), null);
+            response = postForm("/login", Map.of("username", email, "password", PASSWORD, "_csrf", csrf(loginForm)), null);
             response = getHtml(location(response).toString());
         }
 
@@ -76,8 +81,18 @@ class OAuthTestClient {
                 .map(part -> part.split("=", 2))
                 .collect(Collectors.toMap(pair -> pair[0], pair -> URLDecoder.decode(pair[1], StandardCharsets.UTF_8)));
         assertThat(params).containsEntry("state", "test-state").containsKey("code");
-        return postForm("/oauth2/token", Map.of("grant_type", "authorization_code", "code", params.get("code"),
-                "redirect_uri", AuthServerFixture.CALLBACK, "code_verifier", verifier), basic(clientId, clientSecret));
+        return new AuthorizationCode(params.get("code"), verifier);
+    }
+
+    HttpResponse<String> exchange(AuthorizationCode code, String clientId, String clientSecret) throws Exception {
+        return postForm("/oauth2/token", Map.of("grant_type", "authorization_code", "code", code.value(),
+                "redirect_uri", AuthServerFixture.CALLBACK, "code_verifier", code.verifier()), basic(clientId, clientSecret));
+    }
+
+    static String csrf(String form) {
+        var field = Pattern.compile("name=\"_csrf\"[^>]*value=\"([^\"]+)\"").matcher(form);
+        assertThat(field.find()).as("form has a CSRF token").isTrue();
+        return field.group(1);
     }
 
     HttpResponse<String> postForm(String path, Map<String, String> fields, String basicAuth) throws Exception {
@@ -98,7 +113,7 @@ class OAuthTestClient {
         return "Basic " + Base64.getEncoder().encodeToString((client + ":" + secret).getBytes(StandardCharsets.UTF_8));
     }
 
-    private HttpResponse<String> getHtml(String url) throws Exception {
+    HttpResponse<String> getHtml(String url) throws Exception {
         return send(HttpRequest.newBuilder(URI.create(url)).header("Accept", "text/html").GET().build());
     }
 
@@ -106,12 +121,12 @@ class OAuthTestClient {
         return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
-    private URI location(HttpResponse<String> response) {
+    URI location(HttpResponse<String> response) {
         assertThat(response.statusCode()).as("redirect from %s", response.uri().getPath()).isIn(302, 303);
         return response.uri().resolve(response.headers().firstValue("Location").orElseThrow());
     }
 
-    private static String form(Map<String, String> fields) {
+    static String form(Map<String, String> fields) {
         return fields.entrySet().stream().map(entry -> URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8)
                 + "=" + URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8)).collect(Collectors.joining("&"));
     }
