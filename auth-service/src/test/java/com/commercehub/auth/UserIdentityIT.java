@@ -49,6 +49,22 @@ class UserIdentityIT extends AuthServerFixture {
             assertThat(body(browser.json("GET", users + "/me", null, token), 200).get("email").asString()).isEqualTo(email);
             assertThat(browser.json("GET", users, null, token).statusCode()).isEqualTo(403);
 
+            var other = new OAuthTestClient();
+            String otherEmail = "second-shopper@example.org";
+            body(other.register(otherEmail), 201);
+            String otherToken = body(other.signIn(otherEmail, USER_CLIENT, "users.self"), 200).get("access_token").asString();
+            assertThat(other.json("GET", users + "/me", null, otherToken).statusCode()).isEqualTo(404);
+            assertThat(other.json("GET", users + "/" + created.get("id").asLong(), null, otherToken).statusCode())
+                    .isEqualTo(403);
+
+            // User Service validates the signed JWT locally. Auth tracks revocation in its own grant store.
+            String credentials = basic(USER_CLIENT, USER_SECRET);
+            var tokenForm = Map.of("token", token);
+            assertThat(browser.postForm("/oauth2/revoke", tokenForm, credentials).statusCode()).isEqualTo(200);
+            var introspection = body(browser.postForm("/oauth2/introspect", tokenForm, credentials), 200);
+            assertThat(introspection.required("active").asBoolean()).isFalse();
+            assertThat(browser.json("GET", users + "/me", null, token).statusCode()).isEqualTo(200);
+
             var order = body(browser.postForm("/oauth2/token", Map.of("grant_type", "client_credentials",
                     "scope", "inventory.reserve"), basic("commercehub-order", ORDER_SECRET)), 200);
             assertThat(browser.json("GET", users + "/me", null, order.get("access_token").asString()).statusCode())

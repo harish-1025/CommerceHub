@@ -30,6 +30,17 @@ jobs:
         run: |
           set -o pipefail
           bash mvnw --batch-mode --no-transfer-progress -Puser-contract verify 2>&1 | tee "$RUNNER_TEMP/auth-maven.log"
+      - name: Publish JUnit suite results
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f "$RUNNER_TEMP/auth-maven.log" ]]; then
+            awk '/Tests run:.* -- in com\.commercehub\.auth\./ {
+              sub(/^.*Tests run:/, "Tests run:")
+              print "::notice::" $0
+              print "- " $0 >> ENVIRON["GITHUB_STEP_SUMMARY"]
+            }' "$RUNNER_TEMP/auth-maven.log"
+          fi
       - name: Report failures
         if: failure()
         shell: bash
