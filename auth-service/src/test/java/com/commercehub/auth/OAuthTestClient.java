@@ -48,6 +48,10 @@ class OAuthTestClient {
     }
 
     HttpResponse<String> signIn(String email, String clientId, String scope) throws Exception {
+        return signIn(email, clientId, AuthServerFixture.USER_SECRET, scope);
+    }
+
+    HttpResponse<String> signIn(String email, String clientId, String clientSecret, String scope) throws Exception {
         byte[] bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
         String verifier = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -73,7 +77,7 @@ class OAuthTestClient {
                 .collect(Collectors.toMap(pair -> pair[0], pair -> URLDecoder.decode(pair[1], StandardCharsets.UTF_8)));
         assertThat(params).containsEntry("state", "test-state").containsKey("code");
         return postForm("/oauth2/token", Map.of("grant_type", "authorization_code", "code", params.get("code"),
-                "redirect_uri", AuthServerFixture.CALLBACK, "code_verifier", verifier), basic(clientId, AuthServerFixture.USER_SECRET));
+                "redirect_uri", AuthServerFixture.CALLBACK, "code_verifier", verifier), basic(clientId, clientSecret));
     }
 
     HttpResponse<String> postForm(String path, Map<String, String> fields, String basicAuth) throws Exception {

@@ -70,6 +70,24 @@ class AuthServiceTest extends AuthServerFixture {
     }
 
     @Test
+    void sellerAndStaffGetDistinctProductPermissionsAndServiceAudiences() throws Exception {
+        String email = "seller@example.org";
+        body(client.register(email), 201);
+        jdbc.sql("UPDATE accounts SET role = 'SELLER' WHERE email = ?").param(email).update();
+
+        String productClient = "commercehub-web-product-service";
+        var tokens = body(client.signIn(email, productClient, PRODUCT_SECRET, "catalog.write"), 200);
+        var decoder = JwtDecoders.fromIssuerLocation(ISSUER);
+        assertThat(decoder.decode(tokens.get("access_token").asString()).getAudience()).containsExactly("product-service");
+        assertThat(body(client.signIn(email, productClient, PRODUCT_SECRET, "catalog.categories.write"), 400)
+                .get("error").asString()).isEqualTo("invalid_scope");
+
+        jdbc.sql("UPDATE accounts SET role = 'STAFF' WHERE email = ?").param(email).update();
+        tokens = body(client.signIn(email, "commercehub-web-inventory-service", INVENTORY_SECRET, "inventory.adjust"), 200);
+        assertThat(decoder.decode(tokens.get("access_token").asString()).getAudience()).containsExactly("inventory-service");
+    }
+
+    @Test
     void orderCanRequestOnlyReservationScopeForInventory() throws Exception {
         String credentials = basic("commercehub-order", ORDER_SECRET);
         var tokens = body(client.postForm("/oauth2/token",
