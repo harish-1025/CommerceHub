@@ -27,3 +27,18 @@ jobs:
       - name: Verify product contracts against PostgreSQL
         working-directory: product-service
         run: bash mvnw --batch-mode --no-transfer-progress verify
+      - name: Report failing endpoint assertions
+        if: failure()
+        working-directory: product-service
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          for report in Path("target/surefire-reports").glob("TEST-*.xml"):
+              for case in ET.parse(report).iter("testcase"):
+                  for issue in list(case):
+                      if issue.tag in {"failure", "error"}:
+                          message = " ".join(issue.get("message", "").split())[:1200]
+                          print(f"::error title={case.get('name')}::{message.replace('%', '%25')}")
+          PY
