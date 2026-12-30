@@ -23,3 +23,9 @@ Seller routes require a JWT with the catalog.write scope. The owner key is the t
 4. GET /api/v1/products/{id} is public. Drafts and unknown IDs return 404. Later owner edits to a published product are immediately visible.
 
 Controllers own HTTP mapping and validation, ProductService owns transactional catalog operations, and repositories own persistence. Product responses omit the seller's identity claims. The catalog makes no outbound service calls.
+
+## Categories and public browsing
+
+POST /api/v1/categories with a catalog.categories.write token and a payload such as `{"slug":"books","name":"Books"}`. Slugs are unique lowercase words separated by hyphens. GET /api/v1/categories returns a public page sorted by slug. Sellers can assign an existing category by including `"category":"books"` in product details. Omitting the category on a replacement clears the assignment. An unknown category on a write returns 404.
+
+GET /api/v1/products?name=guide&category=books&page=0&size=20 returns a page of published products ordered by ascending product ID. Name is a literal, case-insensitive substring. Category is an exact slug. Both filters are optional and combine before pagination. Both collections use zero-based pages and a page size from 1 to 100. Responses contain items, page, size, totalItems and totalPages.

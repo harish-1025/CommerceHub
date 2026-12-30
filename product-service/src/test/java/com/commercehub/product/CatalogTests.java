@@ -68,6 +68,51 @@ class CatalogTests {
         return id.longValue();
     }
 
+    private RequestPostProcessor taxonomyEditor() {
+        return jwt().jwt(token -> token.issuer("https://issuer.example").subject("editor"))
+                .authorities(new SimpleGrantedAuthority("SCOPE_catalog.categories.write"));
+    }
+
+    @Test
+    void browseFiltersBeforePagingAndNeverLeaksDrafts() throws Exception {
+        String categories = "/api/v1/categories";
+        String categoryBody = """
+                {"slug":"books","name":"Books"}
+                """;
+        api.perform(post(categories).with(seller("alice")).contentType(APPLICATION_JSON).content(categoryBody))
+                .andExpect(status().isForbidden());
+        api.perform(post(categories).with(taxonomyEditor()).contentType(APPLICATION_JSON).content(categoryBody))
+                .andExpect(status().isCreated());
+        api.perform(post(categories).with(taxonomyEditor()).contentType(APPLICATION_JSON).content(categoryBody))
+                .andExpect(status().isConflict());
+        api.perform(get(categories)).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].slug").value("books"));
+        String details = DETAILS.replace("\"currency\":\"USD\"", "\"currency\":\"USD\",\"category\":\"books\"")
+                .replace("Field Guide", "Alpine Survey");
+        long first = create("SURVEY-A", details);
+        create("SURVEY-DRAFT", details);
+        long last = create("SURVEY-B", details);
+        long unrelated = create("SURVEY-OTHER", DETAILS.replace("Field Guide", "Alpine Survey"));
+        for (long id : new long[]{first, last, unrelated}) {
+            api.perform(put(SELLER + "/" + id + "/publication").with(seller("alice"))).andExpect(status().isOk());
+        }
+        api.perform(get(PUBLIC).param("name", "sUrVeY")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(3));
+        api.perform(get(PUBLIC).param("category", "books").param("name", "ALpInE").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].sku").value("SURVEY-A"))
+                .andExpect(jsonPath("$.totalItems").value(2)).andExpect(jsonPath("$.totalPages").value(2));
+        api.perform(get(PUBLIC).param("category", "books").param("size", "1").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].sku").value("SURVEY-B"))
+                .andExpect(jsonPath("$.items[0].category.slug").value("books"));
+        api.perform(get(PUBLIC).param("name", "%")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(0));
+        api.perform(get(PUBLIC).param("size", "101")).andExpect(status().isBadRequest());
+        api.perform(get(categories).param("page", "-1")).andExpect(status().isBadRequest());
+        api.perform(put(SELLER + "/" + first).with(seller("alice")).contentType(APPLICATION_JSON)
+                        .content(details.replace("books", "missing")))
+                .andExpect(status().isNotFound());
+        api.perform(get(PUBLIC + "/" + first)).andExpect(jsonPath("$.category.slug").value("books"));
+    }
+
     @Test
     void draftIsPrivateAndOnlyItsOwnerCanEditAndPublish() throws Exception {
         long id = create("GUIDE-LIFECYCLE", DETAILS);
