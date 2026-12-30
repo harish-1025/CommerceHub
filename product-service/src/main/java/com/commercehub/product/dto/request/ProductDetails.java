@@ -1,4 +1,4 @@
-package com.commercehub.product.api;
+package com.commercehub.product.dto.request;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;

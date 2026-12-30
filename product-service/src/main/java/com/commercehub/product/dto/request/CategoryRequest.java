@@ -1,4 +1,4 @@
-package com.commercehub.product.api;
+package com.commercehub.product.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;

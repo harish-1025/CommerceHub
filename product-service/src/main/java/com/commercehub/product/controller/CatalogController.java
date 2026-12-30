@@ -1,13 +1,15 @@
-package com.commercehub.product.api;
+package com.commercehub.product.controller;
 
-import com.commercehub.product.catalog.ProductService;
+import com.commercehub.product.dto.response.CatalogPage;
+import com.commercehub.product.dto.response.ProductView;
+import com.commercehub.product.service.ProductService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController

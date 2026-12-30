@@ -1,4 +1,4 @@
-package com.commercehub.product.api;
+package com.commercehub.product.dto.response;
 
 import org.springframework.data.domain.Page;
 
