@@ -17,6 +17,18 @@ services:
       timeout: 5s
       retries: 5
 
+  product-db-init:
+    image: postgres:17
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: postgres
+      PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-product_local}
+    volumes:
+      - ./infrastructure/postgres/product-db.sql:/init/product-db.sql:ro
+    command: ["psql", "-h", "postgres", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-f", "/init/product-db.sql"]
+
   pgadmin:
     image: dpage/pgadmin4
     restart: unless-stopped

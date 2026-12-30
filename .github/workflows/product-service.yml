@@ -1,0 +1,29 @@
+name: Product Service
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: product-service/pom.xml
+      - name: Verify repeatable local database setup
+        run: |
+          docker compose run --rm product-db-init
+          docker compose run --rm product-db-init
+          docker compose exec -T -e PGPASSWORD=product_local postgres psql -h localhost -U commercehub_product -d commercehub_product_db -c "SELECT current_user"
+      - name: Verify product contracts against PostgreSQL
+        working-directory: product-service
+        run: bash mvnw --batch-mode --no-transfer-progress verify
