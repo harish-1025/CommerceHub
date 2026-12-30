@@ -1,4 +1,3 @@
-
 package com.commercehub.user.controller;
 
 import com.commercehub.user.dto.request.UserCreateRequest;
@@ -6,6 +5,7 @@ import com.commercehub.user.dto.request.UserStatusUpdateRequest;
 import com.commercehub.user.dto.request.UserUpdateRequest;
 import com.commercehub.user.dto.response.UserResponse;
 import com.commercehub.user.enums.UserStatus;
+import com.commercehub.user.security.ProfileIdentity;
 import com.commercehub.user.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -13,11 +13,19 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
-
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
 import java.util.Set;
@@ -32,13 +40,15 @@ public class UserController {
         this.userService = userService;
     }
 
-    // 1. Register a user
     @PostMapping
     public ResponseEntity<UserResponse> createUser(
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody UserCreateRequest request) {
 
-        UserResponse response = userService.createUser(request, jwt.getIssuer().toString(), jwt.getSubject());
+        UserService.Registration result = userService.createUser(request, ProfileIdentity.from(jwt));
+        if (!result.created()) {
+            return ResponseEntity.ok(result.profile());
+        }
 
         URI location = ServletUriComponentsBuilder
                 .fromCurrentRequest()
@@ -46,31 +56,26 @@ public class UserController {
                 .build()
                 .toUri();
 
-        return ResponseEntity.created(location).body(response);
+        return ResponseEntity.created(location).body(result.profile());
     }
 
     @GetMapping("/me")
     public UserResponse getOwnProfile(@AuthenticationPrincipal Jwt jwt) {
-        return userService.getUserById(ownId(jwt));
+        return userService.getOwnProfile(ProfileIdentity.from(jwt));
     }
 
     @PutMapping("/me")
     public UserResponse updateOwnProfile(@AuthenticationPrincipal Jwt jwt,
                                          @Valid @RequestBody UserUpdateRequest request) {
-        return userService.updateUser(ownId(jwt), request);
+        return userService.updateOwnProfile(ProfileIdentity.from(jwt), request);
     }
 
     @DeleteMapping("/me")
     public ResponseEntity<Void> deleteOwnProfile(@AuthenticationPrincipal Jwt jwt) {
-        userService.deleteUser(ownId(jwt));
+        userService.deleteOwnProfile(ProfileIdentity.from(jwt));
         return ResponseEntity.noContent().build();
     }
 
-    private Long ownId(Jwt jwt) {
-        return userService.getOwnProfileId(jwt.getIssuer().toString(), jwt.getSubject());
-    }
-
-    // 2. Get a user by ID
     @GetMapping("/{id}")
     public ResponseEntity<UserResponse> getUserById(
             @PathVariable Long id) {
@@ -78,7 +83,6 @@ public class UserController {
         return ResponseEntity.ok(userService.getUserById(id));
     }
 
-    // 3. List users with pagination and optional filters
     @GetMapping
     public ResponseEntity<Page<UserResponse>> getUsers(
             @RequestParam(defaultValue = "0") int page,
@@ -120,7 +124,6 @@ public class UserController {
         );
     }
 
-    // 4. Update user details
     @PutMapping("/{id}")
     public ResponseEntity<UserResponse> updateUser(
             @PathVariable Long id,
@@ -129,7 +132,6 @@ public class UserController {
         return ResponseEntity.ok(userService.updateUser(id, request));
     }
 
-    // 5. Update account status
     @PatchMapping("/{id}/status")
     public ResponseEntity<UserResponse> updateUserStatus(
             @PathVariable Long id,
@@ -140,7 +142,6 @@ public class UserController {
         );
     }
 
-    // 6. Soft-delete a user
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
         userService.deleteUser(id);

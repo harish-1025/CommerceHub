@@ -1,4 +1,3 @@
-
 package com.commercehub.user.service;
 
 import com.commercehub.user.dto.request.UserCreateRequest;
@@ -10,6 +9,7 @@ import com.commercehub.user.exception.ResourceAlreadyExistsException;
 import com.commercehub.user.exception.ResourceNotFoundException;
 import com.commercehub.user.mapper.UserMapper;
 import com.commercehub.user.repository.UserRepository;
+import com.commercehub.user.security.ProfileIdentity;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
+import java.util.Objects;
 
 @Service
 public class UserService {
@@ -24,55 +25,57 @@ public class UserService {
     private final UserRepository userRepository;
     private final UserMapper userMapper;
 
+    private final ProfileLookup profiles;
+
     public UserService(
             UserRepository userRepository,
-            UserMapper userMapper) {
+            UserMapper userMapper,
+            ProfileLookup profiles) {
         this.userRepository = userRepository;
         this.userMapper = userMapper;
+        this.profiles = profiles;
     }
 
-    // 1. Register a user
+    public record Registration(UserResponse profile, boolean created) {
+    }
+
     @Transactional
-    public UserResponse createUser(UserCreateRequest request, String issuer, String subject) {
-
+    public Registration createUser(UserCreateRequest request, ProfileIdentity identity) {
         String email = normalizeEmail(request.getEmail());
-
-        if (userRepository.existsByEmail(email)) {
-            throw new ResourceAlreadyExistsException(
-                    "A user with this email already exists"
-            );
+        String fullName = request.getFullName().trim();
+        int inserted = userRepository.insertProfile(identity.issuer(), identity.subject(), fullName,
+                email, request.getPhoneNumber());
+        User user = userRepository.findByIdentityIssuerAndIdentitySubjectAndDeletedFalse(
+                        identity.issuer(), identity.subject())
+                .orElseThrow(() -> new ResourceAlreadyExistsException("Email or identity already registered"));
+        if (inserted == 0 && !(user.getEmail().equals(email) && user.getFullName().equals(fullName)
+                && Objects.equals(user.getPhoneNumber(), request.getPhoneNumber()))) {
+            throw new ResourceAlreadyExistsException("A different profile already exists for this identity");
         }
-
-        User user = userMapper.toEntity(request);
-        user.bindIdentity(issuer, subject);
-        user.setFullName(request.getFullName().trim());
-        user.setEmail(email);
-
-        try {
-            User savedUser = userRepository.saveAndFlush(user);
-            return userMapper.toResponse(savedUser);
-        } catch (DataIntegrityViolationException exception) {
-            throw new ResourceAlreadyExistsException(
-                    "A database constraint prevented user creation"
-            );
-        }
+        return new Registration(userMapper.toResponse(user), inserted == 1);
     }
 
     @Transactional(readOnly = true)
-    public Long getOwnProfileId(String issuer, String subject) {
-        return userRepository.findByIdentityIssuerAndIdentitySubjectAndDeletedFalse(issuer, subject)
-                .map(User::getId)
-                .orElseThrow(() -> new ResourceNotFoundException("Profile not found"));
+    public UserResponse getOwnProfile(ProfileIdentity identity) {
+        return userMapper.toResponse(profiles.requireOwner(identity));
     }
 
-    // 2. Get a user by ID
+    @Transactional
+    public UserResponse updateOwnProfile(ProfileIdentity identity, UserUpdateRequest request) {
+        return updateDetails(profiles.requireOwner(identity), request);
+    }
+
+    @Transactional
+    public void deleteOwnProfile(ProfileIdentity identity) {
+        profiles.requireOwner(identity).setDeleted(true);
+    }
+
     @Transactional(readOnly = true)
     public UserResponse getUserById(Long id) {
         User user = findActiveRecord(id);
         return userMapper.toResponse(user);
     }
 
-    // 3. Get users with pagination and filters
     @Transactional(readOnly = true)
     public Page<UserResponse> getUsers(
             String name,
@@ -91,16 +94,18 @@ public class UserService {
         ).map(userMapper::toResponse);
     }
 
-    // 4. Update user details
     @Transactional
     public UserResponse updateUser(
             Long id,
             UserUpdateRequest request) {
 
-        User user = findActiveRecord(id);
+        return updateDetails(findActiveRecord(id), request);
+    }
+
+    private UserResponse updateDetails(User user, UserUpdateRequest request) {
         String email = normalizeEmail(request.getEmail());
 
-        if (userRepository.existsByEmailAndIdNot(email, id)) {
+        if (userRepository.existsByEmailAndIdNot(email, user.getId())) {
             throw new ResourceAlreadyExistsException(
                     "Another user already uses this email"
             );
@@ -120,7 +125,6 @@ public class UserService {
         }
     }
 
-    // 5. Change account status
     @Transactional
     public UserResponse updateUserStatus(
             Long id,
@@ -133,7 +137,6 @@ public class UserService {
         return userMapper.toResponse(updatedUser);
     }
 
-    // 6. Soft-delete a user
     @Transactional
     public void deleteUser(Long id) {
         User user = findActiveRecord(id);
