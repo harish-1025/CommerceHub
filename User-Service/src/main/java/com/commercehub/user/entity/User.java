@@ -23,11 +23,6 @@ public class User extends BaseEntity {
     @Column(name = "identity_subject", updatable = false)
     private String identitySubject;
 
-    public void bindIdentity(String issuer, String subject) {
-        this.identityIssuer = issuer;
-        this.identitySubject = subject;
-    }
-
     @Column(length = 16)
     private String phoneNumber;
 
@@ -40,12 +35,6 @@ public class User extends BaseEntity {
 
     protected User() {
         // Required by JPA
-    }
-
-    public User(String fullName, String email, String phoneNumber) {
-        this.fullName = fullName;
-        this.email = email;
-        this.phoneNumber = phoneNumber;
     }
 
     public String getFullName() {
