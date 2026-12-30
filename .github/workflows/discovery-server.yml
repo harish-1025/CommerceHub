@@ -21,14 +21,15 @@ jobs:
           cache-dependency-path: '**/pom.xml'
       - name: Package the four Eureka clients
         run: |
+          set -o pipefail
           for service in auth-service User-Service product-service inventory-service; do
-            (cd "$service" && bash mvnw --batch-mode --no-transfer-progress -DskipTests package)
+            bash discovery-server/mvnw --batch-mode --no-transfer-progress -f "$service/pom.xml" -DskipTests package 2>&1 | tee -a "$RUNNER_TEMP/discovery-maven.log"
           done
       - name: Verify registry and live service discovery
         working-directory: discovery-server
         run: |
           set -o pipefail
-          bash mvnw --batch-mode --no-transfer-progress -Pdiscovery-contract verify 2>&1 | tee "$RUNNER_TEMP/discovery-maven.log"
+          bash mvnw --batch-mode --no-transfer-progress -Pdiscovery-contract verify 2>&1 | tee -a "$RUNNER_TEMP/discovery-maven.log"
       - name: Report test outcomes
         if: always()
         run: |
