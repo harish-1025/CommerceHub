@@ -1,17 +1,17 @@
-package com.commercehub.product.catalog;
+package com.commercehub.product.entity;
 
-import com.commercehub.product.security.SellerIdentity;
+import com.commercehub.product.enums.PublicationStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Index;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
@@ -62,13 +62,13 @@ public class Product {
     protected Product() {
     }
 
-    Product(String sku, SellerIdentity owner) {
+    public Product(String sku, String sellerIssuer, String sellerSubject) {
         this.sku = sku;
-        this.sellerIssuer = owner.issuer();
-        this.sellerSubject = owner.subject();
+        this.sellerIssuer = sellerIssuer;
+        this.sellerSubject = sellerSubject;
     }
 
-    void revise(String name, String description, BigDecimal price, String currency, Category category) {
+    public void revise(String name, String description, BigDecimal price, String currency, Category category) {
         this.name = name.strip();
         this.description = description == null ? null : description.strip();
         this.price = price;
@@ -76,7 +76,7 @@ public class Product {
         this.category = category;
     }
 
-    void publish() {
+    public void publish() {
         status = PublicationStatus.PUBLISHED;
     }
 

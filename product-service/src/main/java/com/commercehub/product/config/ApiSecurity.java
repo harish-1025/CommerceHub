@@ -1,4 +1,4 @@
-package com.commercehub.product.security;
+package com.commercehub.product.config;
 
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;

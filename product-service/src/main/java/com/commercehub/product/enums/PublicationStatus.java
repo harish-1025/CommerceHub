@@ -1,4 +1,4 @@
-package com.commercehub.product.catalog;
+package com.commercehub.product.enums;
 
 public enum PublicationStatus {
     DRAFT, PUBLISHED

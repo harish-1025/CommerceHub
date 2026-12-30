@@ -1,7 +1,10 @@
-package com.commercehub.product.api;
+package com.commercehub.product.controller;
 
-import com.commercehub.product.catalog.ProductService;
+import com.commercehub.product.dto.request.CreateProductRequest;
+import com.commercehub.product.dto.request.ProductDetails;
+import com.commercehub.product.dto.response.ProductView;
 import com.commercehub.product.security.SellerIdentity;
+import com.commercehub.product.service.ProductService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;

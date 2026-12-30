@@ -1,4 +1,4 @@
-package com.commercehub.product.api;
+package com.commercehub.product.exception;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;

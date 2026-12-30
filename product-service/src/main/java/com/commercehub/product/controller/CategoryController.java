@@ -1,6 +1,9 @@
-package com.commercehub.product.api;
+package com.commercehub.product.controller;
 
-import com.commercehub.product.catalog.CategoryService;
+import com.commercehub.product.dto.request.CategoryRequest;
+import com.commercehub.product.dto.response.CatalogPage;
+import com.commercehub.product.dto.response.CategoryView;
+import com.commercehub.product.service.CategoryService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

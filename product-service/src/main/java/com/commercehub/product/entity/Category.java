@@ -1,4 +1,4 @@
-package com.commercehub.product.catalog;
+package com.commercehub.product.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -23,7 +23,7 @@ public class Category {
     protected Category() {
     }
 
-    Category(String slug, String name) {
+    public Category(String slug, String name) {
         this.slug = slug;
         this.name = name.strip();
     }
