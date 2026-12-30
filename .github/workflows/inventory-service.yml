@@ -1,0 +1,44 @@
+name: Inventory Service
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: inventory-service/pom.xml
+      - name: Verify repeatable local database setup
+        run: |
+          docker compose run --rm inventory-db-init
+          docker compose run --rm inventory-db-init
+          docker compose exec -T -e PGPASSWORD=inventory_local postgres psql -h localhost -U commercehub_inventory -d commercehub_inventory_db -c "SELECT current_user"
+      - name: Verify inventory contracts against PostgreSQL
+        working-directory: inventory-service
+        run: bash mvnw --batch-mode --no-transfer-progress verify
+      - name: Report failing endpoint assertions
+        if: failure()
+        working-directory: inventory-service
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          for report in Path("target/surefire-reports").glob("TEST-*.xml"):
+              for case in ET.parse(report).iter("testcase"):
+                  for issue in list(case):
+                      if issue.tag in {"failure", "error"}:
+                          message = " ".join(issue.get("message", "").split())[:1200]
+                          print(f"::error title={case.get('name')}::{message.replace('%', '%25')}")
+          PY

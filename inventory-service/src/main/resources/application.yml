@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: inventory-service
+  datasource:
+    url: ${INVENTORY_DB_URL:jdbc:postgresql://localhost:5432/commercehub_inventory_db}
+    username: ${INVENTORY_DB_USER:commercehub_inventory}
+    password: ${INVENTORY_DB_PASSWORD:inventory_local}
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: ${INVENTORY_DDL_MODE:update}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI}
+          audiences: ${INVENTORY_OIDC_AUDIENCE:inventory-service}
+
+server:
+  port: ${INVENTORY_PORT:8083}
+
+inventory:
+  catalog-url: ${PRODUCT_SERVICE_URL:http://localhost:8082}
+  reservation-ttl: ${INVENTORY_RESERVATION_TTL:15m}
+  expiry-delay: ${INVENTORY_EXPIRY_DELAY:30s}
