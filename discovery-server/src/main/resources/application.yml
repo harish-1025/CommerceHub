@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: discovery-server
+
+server:
+  address: ${DISCOVERY_BIND_ADDRESS:127.0.0.1}
+  port: ${DISCOVERY_PORT:8761}
+
+discovery:
+  username: ${DISCOVERY_USERNAME:registry}
+  password: ${DISCOVERY_PASSWORD:}
+
+eureka:
+  instance:
+    hostname: ${DISCOVERY_HOSTNAME:localhost}
+  client:
+    register-with-eureka: false
+    fetch-registry: false
+    service-url:
+      defaultZone: http://${eureka.instance.hostname}:${server.port}/eureka/
+  server:
+    wait-time-in-ms-when-sync-empty: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

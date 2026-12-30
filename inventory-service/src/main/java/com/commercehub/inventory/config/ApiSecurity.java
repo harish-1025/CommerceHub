@@ -20,6 +20,7 @@ public class ApiSecurity {
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(routes -> routes
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/inventory/availability/*").permitAll()
                         .requestMatchers("/api/v1/inventory/stock/**").access(scopedIdentity("inventory.adjust"))
