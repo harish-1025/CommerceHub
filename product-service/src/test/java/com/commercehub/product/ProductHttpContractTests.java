@@ -192,6 +192,7 @@ class ProductHttpContractTests {
         call("POST", SELLER, alice, payload.replace("USD", "JPY"), 400);
         call("POST", SELLER, alice, payload.replace("HTTP-INVALID", "bad sku"), 400);
         call("POST", SELLER, alice, "{", 400);
+        call("GET", "/error", alice, null, 403);
         call("GET", PUBLIC + "?size=101", null, null, 400);
         call("GET", CATEGORIES + "?page=-1", null, null, 400);
         call("GET", PUBLIC + "/invalid-id", null, null, 400);
