@@ -1,11 +1,11 @@
 package com.commercehub.auth.config;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 
 import com.commercehub.auth.security.ServiceAudience;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -23,6 +23,7 @@ import org.springframework.security.oauth2.server.authorization.settings.ClientS
 import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 
 @Configuration
+@EnableConfigurationProperties(ClientSecrets.class)
 public class OAuthClientConfig {
 
     @Bean
@@ -36,20 +37,17 @@ public class OAuthClientConfig {
     }
 
     @Bean
-    RegisteredClientRepository clients(@Value("${auth.web-client-secret}") String webSecret,
-                                       @Value("${auth.order-client-secret}") String orderSecret,
-                                       @Value("${auth.redirect-uri}") String redirectUri,
+    RegisteredClientRepository clients(ClientSecrets secrets, @Value("${auth.redirect-uri}") String redirectUri,
                                        PasswordEncoder passwords) {
-        String webSecretHash = passwords.encode(webSecret);
-        List<RegisteredClient> clients = new ArrayList<>();
-        for (ServiceAudience service : ServiceAudience.values()) {
-            clients.add(webClient(service, webSecretHash, redirectUri));
-        }
-        clients.add(baseClient(ServiceAudience.ORDER_CLIENT, passwords.encode(orderSecret))
+        RegisteredClient order = baseClient(ServiceAudience.ORDER_CLIENT, passwords.encode(secrets.order()))
                 .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
                 .scope(ServiceAudience.RESERVATION_SCOPE)
-                .build());
-        return new InMemoryRegisteredClientRepository(clients);
+                .build();
+        return new InMemoryRegisteredClientRepository(List.of(
+                webClient(ServiceAudience.USER, passwords.encode(secrets.user()), redirectUri),
+                webClient(ServiceAudience.PRODUCT, passwords.encode(secrets.product()), redirectUri),
+                webClient(ServiceAudience.INVENTORY, passwords.encode(secrets.inventory()), redirectUri),
+                order));
     }
 
     private RegisteredClient webClient(ServiceAudience service, String secretHash, String redirectUri) {

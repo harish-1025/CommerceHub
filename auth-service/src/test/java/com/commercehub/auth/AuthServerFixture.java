@@ -21,8 +21,8 @@ abstract class AuthServerFixture {
 
     static final int AUTH_PORT = availablePort();
     static final String ISSUER = "http://127.0.0.1:" + AUTH_PORT;
-    static final String WEB_SECRET = "test-web-secret";
-    static final String ORDER_SECRET = "test-order-secret";
+    static final String USER_SECRET = "test-user-service-client-secret";
+    static final String ORDER_SECRET = "test-order-service-client-secret";
     static final String CALLBACK = "http://127.0.0.1:3000/callback";
 
     @DynamicPropertySource
@@ -45,7 +45,7 @@ abstract class AuthServerFixture {
         properties.add("auth.key-store", () -> store.toUri().toString());
         properties.add("auth.key-password", () -> "test-keystore-pass");
         properties.add("auth.web-client-secret", () -> WEB_SECRET);
-        properties.add("auth.order-client-secret", () -> ORDER_SECRET);
+        properties.add("auth.clients.order", () -> ORDER_SECRET);
         properties.add("auth.redirect-uri", () -> CALLBACK);
         properties.add("spring.datasource.url", DATABASE::getJdbcUrl);
         properties.add("spring.datasource.username", DATABASE::getUsername);

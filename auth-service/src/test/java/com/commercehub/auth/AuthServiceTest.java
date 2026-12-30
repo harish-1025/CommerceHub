@@ -44,7 +44,7 @@ class AuthServiceTest extends AuthServerFixture {
         assertThat(jwt.getAudience()).containsExactly("user-service");
         assertThat(tokens.has("id_token")).isTrue();
 
-        String secret = basic(USER_CLIENT, WEB_SECRET);
+        String secret = basic(USER_CLIENT, USER_SECRET);
         String original = tokens.get("refresh_token").asString();
         var refresh = Map.of("grant_type", "refresh_token", "refresh_token", original);
         var replacement = body(client.postForm("/oauth2/token", refresh, secret), 200).get("refresh_token").asString();
@@ -66,7 +66,7 @@ class AuthServiceTest extends AuthServerFixture {
         String refresh = body(client.signIn(email, USER_CLIENT, "users.admin"), 200).get("refresh_token").asString();
         jdbc.sql("UPDATE accounts SET role = 'CUSTOMER' WHERE email = ?").param(email).update();
         assertThat(body(client.postForm("/oauth2/token", Map.of("grant_type", "refresh_token", "refresh_token", refresh),
-                basic(USER_CLIENT, WEB_SECRET)), 400).get("error").asString()).isEqualTo("invalid_scope");
+                basic(USER_CLIENT, USER_SECRET)), 400).get("error").asString()).isEqualTo("invalid_scope");
     }
 
     @Test

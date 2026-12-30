@@ -12,7 +12,7 @@ Auth listens on port 9000. It owns login credentials, account permissions, OAuth
 
 ## Clients and permissions
 
-Each web registration belongs to the same trusted storefront backend. Each access token has one audience. Request explicit scopes for the operation. Including an unauthorized permission causes the token exchange to fail with `invalid_scope`. Current permissions are checked again at refresh.
+Each web registration has a distinct client secret held by the trusted storefront backend. Each access token has one audience. Request explicit scopes for the operation. Including an unauthorized permission causes the token exchange to fail with `invalid_scope`. Current permissions are checked again at refresh.
 
 | Client ID | Access-token audience | Available API permissions |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ The three web clients also support the standard openid scope. An ID token descri
 
 ## Run locally with Java 21 and Docker
 
-From the repository root in PowerShell, set `AUTH_DB_PASSWORD` before the first database initialization (Compose uses auth_local for local development if omitted). Generate a local signing key once. Use the same file and password after restarts.
+From the repository root in PowerShell, set `AUTH_DB_PASSWORD` before the first database initialization (Compose uses auth_local for local development if omitted). Choose four distinct client secrets of at least 16 characters. Generate a local signing key once. Use the same file and password after restarts.
 
 ```powershell
 $env:AUTH_DB_PASSWORD = 'auth_local'
@@ -34,13 +34,15 @@ Set-Location auth-service
 keytool -genkeypair -alias commercehub -keyalg RSA -keysize 3072 -validity 365 -storetype PKCS12 -keystore local-signing.p12 -dname "CN=CommerceHub Local"
 $env:AUTH_KEY_STORE = ([System.Uri](Resolve-Path .\local-signing.p12).Path).AbsoluteUri
 $env:AUTH_KEY_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Keystore password' -AsSecureString)).Password
-$env:AUTH_WEB_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Storefront backend secret' -AsSecureString)).Password
+$env:AUTH_USER_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'User client secret' -AsSecureString)).Password
+$env:AUTH_PRODUCT_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Product client secret' -AsSecureString)).Password
+$env:AUTH_INVENTORY_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Inventory client secret' -AsSecureString)).Password
 $env:AUTH_ORDER_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Distinct Order backend secret' -AsSecureString)).Password
 $env:OIDC_ISSUER_URI = 'http://localhost:9000'
 .\mvnw.cmd spring-boot:run
 ```
 
-In Postman's OAuth 2.0 helper, select **Authorization Code (With PKCE)**, S256, client credentials in the Basic header, and the authorization/token URLs above under the issuer. Set `AUTH_REDIRECT_URI` to the exact callback displayed in your client before starting Auth (default `http://127.0.0.1:3000/callback`). Register a customer with JSON first. Use client ID `commercehub-web-user-service`, the configured web secret, and scope `openid users.self`. Start User Service in a second terminal with the same `OIDC_ISSUER_URI` and `OIDC_AUDIENCE=user-service`.
+In Postman's OAuth 2.0 helper, select **Authorization Code (With PKCE)**, S256, client credentials in the Basic header, and the authorization/token URLs above under the issuer. Set `AUTH_REDIRECT_URI` to the exact callback displayed in your client before starting Auth (default `http://127.0.0.1:3000/callback`). Register a customer with JSON first. Use client ID `commercehub-web-user-service`, the configured User client secret, and scope `openid users.self`. Start User Service in a second terminal with the same `OIDC_ISSUER_URI` and `OIDC_AUDIENCE=user-service`.
 
 ## Read the implementation
 

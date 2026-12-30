@@ -73,7 +73,7 @@ class OAuthTestClient {
                 .collect(Collectors.toMap(pair -> pair[0], pair -> URLDecoder.decode(pair[1], StandardCharsets.UTF_8)));
         assertThat(params).containsEntry("state", "test-state").containsKey("code");
         return postForm("/oauth2/token", Map.of("grant_type", "authorization_code", "code", params.get("code"),
-                "redirect_uri", AuthServerFixture.CALLBACK, "code_verifier", verifier), basic(clientId, AuthServerFixture.WEB_SECRET));
+                "redirect_uri", AuthServerFixture.CALLBACK, "code_verifier", verifier), basic(clientId, AuthServerFixture.USER_SECRET));
     }
 
     HttpResponse<String> postForm(String path, Map<String, String> fields, String basicAuth) throws Exception {

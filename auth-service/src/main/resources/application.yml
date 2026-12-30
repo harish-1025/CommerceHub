@@ -25,6 +25,9 @@ auth:
   key-store: ${AUTH_KEY_STORE}
   key-password: ${AUTH_KEY_PASSWORD}
   key-alias: ${AUTH_KEY_ALIAS:commercehub}
-  web-client-secret: ${AUTH_WEB_CLIENT_SECRET}
-  order-client-secret: ${AUTH_ORDER_CLIENT_SECRET}
+  clients:
+    user: ${AUTH_USER_CLIENT_SECRET}
+    product: ${AUTH_PRODUCT_CLIENT_SECRET}
+    inventory: ${AUTH_INVENTORY_CLIENT_SECRET}
+    order: ${AUTH_ORDER_CLIENT_SECRET}
   redirect-uri: ${AUTH_REDIRECT_URI:http://127.0.0.1:3000/callback}
