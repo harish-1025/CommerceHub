@@ -1,0 +1,43 @@
+package com.commercehub.auth.security;
+
+import java.util.Arrays;
+import java.util.Set;
+
+public enum ServiceAudience {
+    USER("user-service", Set.of("users.self", "seller.profile", "users.admin")),
+    PRODUCT("product-service", Set.of("catalog.write", "catalog.categories.write")),
+    INVENTORY("inventory-service", Set.of("inventory.adjust"));
+
+    public static final String ORDER_CLIENT = "commercehub-order";
+    public static final String RESERVATION_SCOPE = "inventory.reserve";
+
+    private final String audience;
+    private final Set<String> interactiveScopes;
+
+    ServiceAudience(String audience, Set<String> interactiveScopes) {
+        this.audience = audience;
+        this.interactiveScopes = interactiveScopes;
+    }
+
+    public String audience() {
+        return audience;
+    }
+
+    public String webClientId() {
+        return "commercehub-web-" + audience;
+    }
+
+    public Set<String> interactiveScopes() {
+        return interactiveScopes;
+    }
+
+    public static ServiceAudience forClient(String clientId) {
+        if (ORDER_CLIENT.equals(clientId)) {
+            return INVENTORY;
+        }
+        return Arrays.stream(values())
+                .filter(service -> service.webClientId().equals(clientId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unknown registered client"));
+    }
+}

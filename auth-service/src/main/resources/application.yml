@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: auth-service
+  datasource:
+    url: ${AUTH_DB_URL:jdbc:postgresql://localhost:5432/commercehub_auth_db}
+    username: ${AUTH_DB_USER:commercehub_auth}
+    password: ${AUTH_DB_PASSWORD}
+  sql:
+    init:
+      mode: always
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
+server:
+  port: ${AUTH_PORT:9000}
+  servlet:
+    session:
+      cookie:
+        name: COMMERCEHUB_AUTH_SESSION
+        same-site: lax
+
+auth:
+  issuer: ${OIDC_ISSUER_URI:http://localhost:9000}
+  key-store: ${AUTH_KEY_STORE}
+  key-password: ${AUTH_KEY_PASSWORD}
+  key-alias: ${AUTH_KEY_ALIAS:commercehub}
+  web-client-secret: ${AUTH_WEB_CLIENT_SECRET}
+  order-client-secret: ${AUTH_ORDER_CLIENT_SECRET}
+  redirect-uri: ${AUTH_REDIRECT_URI:http://127.0.0.1:3000/callback}

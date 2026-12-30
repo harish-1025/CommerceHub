@@ -41,6 +41,18 @@ services:
       - ./infrastructure/postgres/inventory-db.sql:/init/inventory-db.sql:ro
     command: ["psql", "-h", "postgres", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-f", "/init/inventory-db.sql"]
 
+  auth-db-init:
+    image: postgres:17
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: postgres
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_local}
+    volumes:
+      - ./infrastructure/postgres/auth-db.sql:/init/auth-db.sql:ro
+    command: ["psql", "-h", "postgres", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-f", "/init/auth-db.sql"]
+
   pgadmin:
     image: dpage/pgadmin4
     restart: unless-stopped
