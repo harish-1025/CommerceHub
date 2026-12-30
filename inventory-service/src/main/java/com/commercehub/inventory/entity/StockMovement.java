@@ -13,6 +13,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -64,7 +65,8 @@ public class StockMovement {
         this.reason = reason;
         this.issuer = actor.issuer();
         this.subject = actor.subject();
-        this.recordedAt = now;
+        // Match PostgreSQL timestamp precision on both first delivery and receipt replay.
+        this.recordedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
     public Long getId() {

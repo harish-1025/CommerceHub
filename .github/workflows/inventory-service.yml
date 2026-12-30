@@ -24,21 +24,19 @@ jobs:
           docker compose run --rm inventory-db-init
           docker compose run --rm inventory-db-init
           docker compose exec -T -e PGPASSWORD=inventory_local postgres psql -h localhost -U commercehub_inventory -d commercehub_inventory_db -c "SELECT current_user"
-      - name: Verify inventory contracts against PostgreSQL
+      - name: Package Product Service for JUnit integration tests
+        working-directory: product-service
+        run: bash mvnw --batch-mode --no-transfer-progress -DskipTests package
+      - name: Verify Inventory contracts and the live Product and Inventory flow
         working-directory: inventory-service
-        run: bash mvnw --batch-mode --no-transfer-progress verify
-      - name: Report failing endpoint assertions
+        run: bash mvnw --batch-mode --no-transfer-progress -Pcross-service verify
+      - name: Save JUnit reports on failure
         if: failure()
-        working-directory: inventory-service
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          from xml.etree import ElementTree as ET
-
-          for report in Path("target/surefire-reports").glob("TEST-*.xml"):
-              for case in ET.parse(report).iter("testcase"):
-                  for issue in list(case):
-                      if issue.tag in {"failure", "error"}:
-                          message = " ".join(issue.get("message", "").split())[:1200]
-                          print(f"::error title={case.get('name')}::{message.replace('%', '%25')}")
-          PY
+        uses: actions/upload-artifact@v4
+        with:
+          name: inventory-junit-reports
+          path: |
+            inventory-service/target/surefire-reports/
+            inventory-service/target/failsafe-reports/
+            inventory-service/target/cross-service-logs/
+          if-no-files-found: ignore

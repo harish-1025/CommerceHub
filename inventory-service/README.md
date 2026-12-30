@@ -47,3 +47,9 @@ Unknown stock or reservation IDs return 404. Insufficient stock, mismatched repl
 PostgreSQL unique constraints arbitrate concurrent idempotency keys and order references. Each reservation command locks its header first and then locks affected stock rows in ascending SKU order. Balance changes, ledger entries and the terminal state commit in a single local transaction. The database also enforces 0 ≤ reserved ≤ on-hand.
 
 Holds last 15 minutes by default (INVENTORY_RESERVATION_TTL). The worker checks every 30 seconds by default (INVENTORY_EXPIRY_DELAY), processing up to 100 due reservations per pass. It uses SKIP LOCKED and one transaction per reservation, allowing multiple instances to run safely. Commit and release also check the deadline after locking the header. A late command persists EXPIRED and restores availability before returning 409, even if the scheduled worker has not reached the hold yet.
+
+## Cross-service JUnit verification
+
+From `product-service`, package the executable jar with `bash mvnw -DskipTests package`. Then from `inventory-service` run `bash mvnw -Pcross-service verify`. On Windows use `mvnw.cmd` in place of `bash mvnw`. Both commands require JDK 21. Docker is required for verification.
+
+The cross-service Maven profile runs the existing Surefire tests, packages Inventory and runs `InventoryHttpIT` with JUnit Jupiter and Maven Failsafe. It starts both applications, separate databases in disposable PostgreSQL 17, and a loopback issuer for signed test tokens. It verifies all eight Inventory routes, full receipt equality on retry, commit, release, scheduled expiry and the final ledger. Read the JUnit XML in `target/failsafe-reports` and application logs in `target/cross-service-logs`.
