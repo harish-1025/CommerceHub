@@ -39,7 +39,14 @@ class OAuthTestClient {
     }
 
     HttpResponse<String> json(String method, String url, String body, String token) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create(url)).header("Content-Type", "application/json");
+        return json(method, url, body, token, Map.of());
+    }
+
+    HttpResponse<String> json(String method, String url, String body, String token, Map<String, String> headers)
+            throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15))
+                .header("Content-Type", "application/json");
+        headers.forEach(request::header);
         if (token != null) {
             request.header("Authorization", "Bearer " + token);
         }

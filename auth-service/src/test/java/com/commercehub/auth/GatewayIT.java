@@ -11,6 +11,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
@@ -39,6 +41,9 @@ class GatewayIT extends AuthServerFixture {
 
     private static final int GATEWAY_PORT = availablePort();
     private static final String EDGE = "http://127.0.0.1:" + GATEWAY_PORT;
+    @Autowired
+    private JdbcClient accounts;
+
     private final OAuthTestClient shopper = new OAuthTestClient();
 
     @DynamicPropertySource
@@ -52,16 +57,25 @@ class GatewayIT extends AuthServerFixture {
     void storefrontUsesDiscoveredServicesAndOnlyForwardsAuthorizedRequests() throws Exception {
         try (var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
              var gateway = GatewayProcess.start("api-gateway", gatewaySettings());
-             var user = GatewayProcess.start("User-Service", serviceSettings("users"));
-             var inventory = GatewayProcess.start("inventory-service", serviceSettings("inventory"))) {
+             var user = GatewayProcess.start("User-Service", serviceSettings("users"))) {
             awaitStatus(http, "/actuator/health", 200, gateway);
             String customerToken;
-            try (var product = GatewayProcess.start("product-service", serviceSettings("catalog"))) {
+            int catalogPort = availablePort();
+            var catalogSettings = serviceSettings("catalog");
+            catalogSettings.put("SERVER_PORT", Integer.toString(catalogPort));
+            var inventorySettings = serviceSettings("inventory");
+            inventorySettings.put("PRODUCT_SERVICE_URL", "http://127.0.0.1:" + catalogPort);
+            try (var product = GatewayProcess.start("product-service", catalogSettings);
+                 var inventory = GatewayProcess.start("inventory-service", inventorySettings)) {
                 awaitStatus(http, "/api/v1/products", 200, product);
                 var catalog = body(shopper.json("GET", EDGE + "/api/v1/products?size=3", null, null), 200);
                 assertThat(catalog.required("size").asInt()).isEqualTo(3);
 
                 customerToken = verifyCustomerFlow(http, user);
+                awaitStatus(http, "/api/v1/inventory/availability/UNSTOCKED", 404, inventory);
+                var scenarios = new StorefrontLifecycles(EDGE, accounts);
+                scenarios.customerAndStaffManageProfiles();
+                scenarios.sellerPublishesAndStaffStocksAProduct();
                 verifyInventoryAndRateLimit(http, inventory);
                 verifyCors(http);
                 for (String path : new String[]{"/internal/v1/reservations", "/eureka/apps", "/actuator/gateway/routes"}) {
@@ -75,6 +89,11 @@ class GatewayIT extends AuthServerFixture {
                     PRODUCT_SECRET, "openid"), 200);
             assertThat(shopper.json("GET", sellerRoute, null, productTokens.required("access_token").asString())
                     .statusCode()).isEqualTo(503);
+
+            // The documented limiter policy allows a request to a healthy service during a Redis outage.
+            REDIS.stop();
+            var signup = JSON.writeValueAsString(Map.of("email", "redis-outage@example.org", "password", PASSWORD));
+            body(shopper.json("POST", EDGE + "/api/v1/auth/accounts", signup, null), 201);
         }
     }
 
@@ -106,9 +125,8 @@ class GatewayIT extends AuthServerFixture {
 
     private void verifyInventoryAndRateLimit(HttpClient http, GatewayProcess inventory) throws Exception {
         String path = "/api/v1/inventory/availability/UNSTOCKED";
-        awaitStatus(http, path, 404, inventory);
         boolean limited = false;
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < 60; i++) {
             var response = shopper.json("GET", EDGE + path, null, null);
             if (response.statusCode() == 429) {
                 limited = true;
@@ -117,6 +135,8 @@ class GatewayIT extends AuthServerFixture {
             assertThat(response.statusCode()).isEqualTo(404);
         }
         assertThat(limited).as("Redis limits the public availability route").isTrue();
+        assertThat(shopper.json("GET", EDGE + "/api/v1/categories", null, null).statusCode()).isEqualTo(200);
+        awaitStatus(http, path, 404, inventory);
     }
 
     private void verifyCors(HttpClient http) throws Exception {
@@ -181,7 +201,7 @@ class GatewayIT extends AuthServerFixture {
         env.put("GATEWAY_REDIS_HOST", REDIS.getHost());
         env.put("GATEWAY_REDIS_PORT", REDIS.getMappedPort(6379).toString());
         env.put("GATEWAY_REQUESTS_PER_SECOND", "1");
-        env.put("GATEWAY_BURST_CAPACITY", "8");
+        env.put("GATEWAY_BURST_CAPACITY", "16");
         env.put("SPRING_CLOUD_LOADBALANCER_CACHE_ENABLED", "false");
         return env;
     }
