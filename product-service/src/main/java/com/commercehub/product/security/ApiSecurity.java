@@ -1,5 +1,6 @@
 package com.commercehub.product.security;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -19,7 +20,11 @@ public class ApiSecurity {
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(routes -> routes
-                        .requestMatchers(HttpMethod.GET, "/api/v1/products/*").permitAll()
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/*",
+                                "/api/v1/categories").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/categories")
+                        .access(scopedIdentity("catalog.categories.write"))
                         .requestMatchers("/api/v1/seller/products", "/api/v1/seller/products/**")
                         .access(scopedIdentity("catalog.write"))
                         .anyRequest().denyAll())
