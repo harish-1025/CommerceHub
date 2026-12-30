@@ -186,6 +186,40 @@ class InventoryIntegrationTests {
         assertThat(movementCount("TIMED")).isEqualTo(2);
     }
 
+    @Test
+    void expiryWorkerReleasesDueUnitsAndLeavesLiveHoldsAlone() throws Exception {
+        seed("SWEEP", 105, 5);
+        UUID due = UUID.randomUUID();
+        UUID live = UUID.randomUUID();
+        assertThat(reserve(due, request("sweep-due", "SWEEP", 2))).isEqualTo(200);
+        assertThat(reserve(live, request("sweep-live", "SWEEP", 1))).isEqualTo(200);
+        sql.update("update reservations set expires_at = now() - interval '1 second' where id = ?", due);
+        assertThat(reservations.expireNext()).isTrue();
+        assertThat(reservations.expireNext()).isFalse();
+        balance("SWEEP", 5, 1);
+        api.perform(get(RESERVATIONS + "/" + live).with(actor("inventory.reserve")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+        var transitions = race(() -> finish(live, "commit"), () -> finish(live, "release"));
+        assertThat(transitions).containsExactlyInAnyOrder(200, 409);
+        balance("SWEEP", transitions.getFirst() == 200 ? 4 : 5, 0);
+        assertThat(movementCount("SWEEP")).isEqualTo(4);
+    }
+
+    @Test
+    void rejectsFractionalDuplicateAndMissingQuantitiesBeforeReservingStock() throws Exception {
+        seed("WHOLE", 106, 3);
+        String valid = request("whole-only", "WHOLE", 1);
+        assertThat(reserve(UUID.randomUUID(), valid.replace("\"quantity\":1", "\"quantity\":1.9"))).isEqualTo(400);
+        assertThat(reserve(UUID.randomUUID(), valid.replace("\"quantity\":1", "\"quantity\":0"))).isEqualTo(400);
+        assertThat(reserve(UUID.randomUUID(), valid.replace(",\"quantity\":1", ""))).isEqualTo(400);
+        assertThat(reserve(UUID.randomUUID(), valid.replace("]", ",{\"sku\":\"WHOLE\",\"quantity\":1}]")))
+                .isEqualTo(400);
+        api.perform(post(RESERVATIONS).with(actor("inventory.reserve")).contentType(APPLICATION_JSON).content(valid))
+                .andExpect(status().isBadRequest());
+        balance("WHOLE", 3, 0);
+        assertThat(movementCount("WHOLE")).isZero();
+    }
+
     private void seed(String sku, long productId, int quantity) {
         sql.update("insert into stock_balance(sku, product_id, on_hand, reserved) values (?, ?, ?, 0)",
                 sku, productId, quantity);

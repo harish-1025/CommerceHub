@@ -5,6 +5,9 @@ spring:
     url: ${INVENTORY_DB_URL:jdbc:postgresql://localhost:5432/commercehub_inventory_db}
     username: ${INVENTORY_DB_USER:commercehub_inventory}
     password: ${INVENTORY_DB_PASSWORD:inventory_local}
+  jackson:
+    deserialization:
+      accept-float-as-int: false
   jpa:
     open-in-view: false
     hibernate:
