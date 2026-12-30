@@ -1,0 +1,52 @@
+name: API Gateway
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  storefront-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: '**/pom.xml'
+      - name: Build gateway and verify route policies
+        run: |
+          set -o pipefail
+          bash api-gateway/mvnw --batch-mode --no-transfer-progress -f api-gateway/pom.xml verify 2>&1 | tee "$RUNNER_TEMP/gateway-maven.log"
+      - name: Package registry and downstream services
+        run: |
+          set -o pipefail
+          for service in discovery-server User-Service product-service inventory-service; do
+            bash api-gateway/mvnw --batch-mode --no-transfer-progress -f "$service/pom.xml" -DskipTests package 2>&1 | tee -a "$RUNNER_TEMP/gateway-maven.log"
+          done
+      - name: Verify the storefront with Auth, Eureka, Redis and PostgreSQL
+        run: |
+          set -o pipefail
+          bash api-gateway/mvnw --batch-mode --no-transfer-progress -f auth-service/pom.xml -Pgateway-contract verify 2>&1 | tee -a "$RUNNER_TEMP/gateway-maven.log"
+      - name: Publish JUnit results and diagnostics
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/gateway-maven.log" ]]; then
+            awk '/Tests run:.* -- in com\.commercehub\./ {print "::notice::" $0}
+                 /\[ERROR\]|Caused by:|expected:|but was:/ {print "::error::" $0}' "$RUNNER_TEMP/gateway-maven.log" | head -c 18000 || true
+          fi
+          if [[ -f auth-service/target/gateway-logs/api-gateway.log ]]; then
+            awk '/APPLICATION FAILED TO START|Caused by:|required a bean|could not be found/ {print "::warning::" $0}' auth-service/target/gateway-logs/api-gateway.log | head -c 4000 || true
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: gateway-junit-results
+          path: |
+            api-gateway/target/surefire-reports/*.xml
+            auth-service/target/failsafe-reports/*.xml

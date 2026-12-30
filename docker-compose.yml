@@ -53,6 +53,17 @@ services:
       - ./infrastructure/postgres/auth-db.sql:/init/auth-db.sql:ro
     command: ["psql", "-h", "postgres", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-f", "/init/auth-db.sql"]
 
+  gateway-redis:
+    image: redis:7.4-alpine
+    profiles: [gateway]
+    ports:
+      - "127.0.0.1:${GATEWAY_REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   pgadmin:
     image: dpage/pgadmin4
     restart: unless-stopped
