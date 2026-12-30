@@ -13,5 +13,6 @@ public record ProductDetails(
         @NotBlank @Size(max = 160) String name,
         @Size(max = 2000) String description,
         @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 12, fraction = 4) BigDecimal price,
-        @NotBlank @Pattern(regexp = "[A-Z]{3}") String currency) {
+        @NotBlank @Pattern(regexp = "[A-Z]{3}") String currency,
+        @Size(max = 64) @Pattern(regexp = "[a-z0-9]+(-[a-z0-9]+)*") String category) {
 }
