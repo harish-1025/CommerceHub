@@ -94,6 +94,7 @@ class ServiceDiscoveryIT {
         env.put("SERVER_ADDRESS", "127.0.0.1");
         env.put("SERVER_PORT", "0");
         env.put("DISCOVERY_ENABLED", "true");
+        env.put("MANAGEMENT_ENDPOINT_HEALTH_SHOW_COMPONENTS", "always");
         env.put("EUREKA_SERVICE_URL", "http://registry:test-registry-password@127.0.0.1:" + registryPort + "/eureka/");
         env.put("EUREKA_INSTANCE_HOSTNAME", "127.0.0.1");
         return env;
@@ -116,19 +117,24 @@ class ServiceDiscoveryIT {
 
     private URI resolve(HttpClient http, String service, ServiceProcess process) throws Exception {
         Instant deadline = Instant.now().plusSeconds(150);
+        String lastObservation = "no registered instance";
         do {
             process.checkRunning();
             var response = get(http, registryEntry(service), true);
             if (response.statusCode() == 200) {
                 JsonNode instances = JSON.readTree(response.body()).required("application").required("instance");
                 for (JsonNode instance : instances) {
-                    if ("UP".equals(instance.required("status").asString())) {
-                        URI endpoint = URI.create(instance.required("homePageUrl").asString());
-                        URI health = URI.create(instance.required("healthCheckUrl").asString());
+                    String registryStatus = instance.required("status").asString();
+                    URI health = URI.create(instance.required("healthCheckUrl").asString());
+                    try {
                         var probe = get(http, health, false);
-                        assertThat(probe.statusCode()).as("%s health", service).isEqualTo(200);
-                        assertThat(JSON.readTree(probe.body()).required("status").asString()).isEqualTo("UP");
-                        return endpoint;
+                        lastObservation = "registry=" + registryStatus + ", health=" + probe.statusCode() + " " + probe.body();
+                        if ("UP".equals(registryStatus) && probe.statusCode() == 200
+                                && "UP".equals(JSON.readTree(probe.body()).required("status").asString())) {
+                            return URI.create(instance.required("homePageUrl").asString());
+                        }
+                    } catch (java.net.ConnectException starting) {
+                        lastObservation = "registry=" + registryStatus + ", health endpoint still starting";
                     }
                 }
             } else {
@@ -136,7 +142,7 @@ class ServiceDiscoveryIT {
             }
             Thread.sleep(500);
         } while (Instant.now().isBefore(deadline));
-        throw new AssertionError("Timed out waiting for " + service + " to register UP. See target/discovery-logs");
+        throw new AssertionError("Timed out waiting for " + service + " to become ready: " + lastObservation);
     }
 
     private void awaitRemoval(HttpClient http, String service) throws Exception {
