@@ -16,6 +16,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+
 import java.net.URI;
 import java.util.Set;
 
@@ -32,17 +35,39 @@ public class UserController {
     // 1. Register a user
     @PostMapping
     public ResponseEntity<UserResponse> createUser(
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody UserCreateRequest request) {
 
-        UserResponse response = userService.createUser(request);
+        UserResponse response = userService.createUser(request, jwt.getIssuer().toString(), jwt.getSubject());
 
         URI location = ServletUriComponentsBuilder
                 .fromCurrentRequest()
-                .path("/{id}")
-                .buildAndExpand(response.getId())
+                .path("/me")
+                .build()
                 .toUri();
 
         return ResponseEntity.created(location).body(response);
+    }
+
+    @GetMapping("/me")
+    public UserResponse getOwnProfile(@AuthenticationPrincipal Jwt jwt) {
+        return userService.getUserById(ownId(jwt));
+    }
+
+    @PutMapping("/me")
+    public UserResponse updateOwnProfile(@AuthenticationPrincipal Jwt jwt,
+                                         @Valid @RequestBody UserUpdateRequest request) {
+        return userService.updateUser(ownId(jwt), request);
+    }
+
+    @DeleteMapping("/me")
+    public ResponseEntity<Void> deleteOwnProfile(@AuthenticationPrincipal Jwt jwt) {
+        userService.deleteUser(ownId(jwt));
+        return ResponseEntity.noContent().build();
+    }
+
+    private Long ownId(Jwt jwt) {
+        return userService.getOwnProfileId(jwt.getIssuer().toString(), jwt.getSubject());
     }
 
     // 2. Get a user by ID

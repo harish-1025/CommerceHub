@@ -33,7 +33,7 @@ public class UserService {
 
     // 1. Register a user
     @Transactional
-    public UserResponse createUser(UserCreateRequest request) {
+    public UserResponse createUser(UserCreateRequest request, String issuer, String subject) {
 
         String email = normalizeEmail(request.getEmail());
 
@@ -44,6 +44,7 @@ public class UserService {
         }
 
         User user = userMapper.toEntity(request);
+        user.bindIdentity(issuer, subject);
         user.setFullName(request.getFullName().trim());
         user.setEmail(email);
 
@@ -55,6 +56,13 @@ public class UserService {
                     "A database constraint prevented user creation"
             );
         }
+    }
+
+    @Transactional(readOnly = true)
+    public Long getOwnProfileId(String issuer, String subject) {
+        return userRepository.findByIdentityIssuerAndIdentitySubjectAndDeletedFalse(issuer, subject)
+                .map(User::getId)
+                .orElseThrow(() -> new ResourceNotFoundException("Profile not found"));
     }
 
     // 2. Get a user by ID
