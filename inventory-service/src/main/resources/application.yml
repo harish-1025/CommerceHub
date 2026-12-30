@@ -26,3 +26,15 @@ inventory:
   catalog-url: ${PRODUCT_SERVICE_URL:http://localhost:8082}
   reservation-ttl: ${INVENTORY_RESERVATION_TTL:15m}
   expiry-delay: ${INVENTORY_EXPIRY_DELAY:30s}
+
+eureka:
+  client:
+    enabled: ${DISCOVERY_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_SERVICE_URL:http://127.0.0.1:8761/eureka/}
+    healthcheck:
+      enabled: true
+  instance:
+    instance-id: ${spring.application.name}:${spring.application.instance_id:${random.uuid}}
+    health-check-url-path: /actuator/health
+    status-page-url-path: /actuator/health

@@ -20,6 +20,7 @@ public class WebSecurityConfig {
                 .matcher(HttpMethod.POST, "/api/v1/auth/accounts");
         return http
                 .authorizeHttpRequests(requests -> requests
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(registration).permitAll()
                         .anyRequest().authenticated())

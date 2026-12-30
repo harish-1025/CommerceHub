@@ -31,3 +31,15 @@ auth:
     inventory: ${AUTH_INVENTORY_CLIENT_SECRET:}
     order: ${AUTH_ORDER_CLIENT_SECRET:}
   redirect-uri: ${AUTH_REDIRECT_URI:http://127.0.0.1:3000/callback}
+
+eureka:
+  client:
+    enabled: ${DISCOVERY_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_SERVICE_URL:http://127.0.0.1:8761/eureka/}
+    healthcheck:
+      enabled: true
+  instance:
+    instance-id: ${spring.application.name}:${spring.application.instance_id:${random.uuid}}
+    health-check-url-path: /actuator/health
+    status-page-url-path: /actuator/health
