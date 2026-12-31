@@ -91,6 +91,22 @@ class PaymentContractTests {
     }
 
     @Test
+    void scheduledReconciliationCanConfirmPaymentWithoutAWebhook() throws Exception {
+        api.perform(post(path).with(shopper(owner))).andExpect(status().isOk());
+        doAnswer(call -> call.<Payment>getArgument(0).link(PaymentState.CAPTURED, link, null, charge))
+                .when(gateway).reconcileLink(any());
+        when(orders.settle(any(), eq("CAPTURED"))).thenReturn("CONFIRMED");
+
+        advance();
+        advance();
+        api.perform(get(path).with(shopper(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("CONFIRMED")).andExpect(jsonPath("$.checkoutUrl").isEmpty());
+        advance();
+        verify(orders, times(1)).settle(any(), eq("CAPTURED"));
+        verify(gateway, never()).reconcileRefund(any());
+    }
+
+    @Test
     void signedDuplicateNotificationsTriggerVerificationAndLateCaptureIsRefunded() throws Exception {
         api.perform(post(path).with(shopper(owner))).andExpect(status().isOk());
         String payload = "{\"event\":\"payment_link.paid\",\"payload\":{\"payment_link\":{\"entity\":{\"reference_id\":\""

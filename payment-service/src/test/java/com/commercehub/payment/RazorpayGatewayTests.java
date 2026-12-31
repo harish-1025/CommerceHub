@@ -43,6 +43,39 @@ class RazorpayGatewayTests {
     }
 
     @Test
+    void expiredHoldCancelsTheOpenLinkBeforeUnpaidSettlement() {
+        var expired = new Payment(order, "issuer", "shopper", 4250, "INR", Instant.now().minusSeconds(1),
+                PaymentState.OPEN, "plink_1", "https://example.test/pay", null, null);
+        String link = """
+                {"id":"plink_1","reference_id":"%s","amount":4250,"amount_paid":0,"currency":"INR","status":"%s"}
+                """;
+        String url = "https://provider.test/v1/payment_links/plink_1";
+        server.expect(requestTo(url)).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(link.formatted(order, "created"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url + "/cancel")).andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(link.formatted(order, "cancelled"), MediaType.APPLICATION_JSON));
+
+        var closed = gateway.reconcileLink(expired);
+        assertThat(closed.state()).isEqualTo(PaymentState.UNPAID);
+        assertThat(closed.checkoutUrl()).isNull();
+        server.verify();
+    }
+
+    @Test
+    void failedRefundRetainsItsReferenceForInvestigation() {
+        var pending = payment.refund(PaymentState.REFUND_PENDING, "rfnd_1");
+        server.expect(requestTo("https://provider.test/v1/payments/pay_1/refunds/rfnd_1"))
+                .andExpect(method(HttpMethod.GET)).andRespond(withSuccess("""
+                        {"id":"rfnd_1","payment_id":"pay_1","amount":4250,"currency":"INR","status":"failed"}
+                        """, MediaType.APPLICATION_JSON));
+
+        var failed = gateway.reconcileRefund(pending);
+        assertThat(failed.state()).isEqualTo(PaymentState.REFUND_FAILED);
+        assertThat(failed.refundId()).isEqualTo("rfnd_1");
+        server.verify();
+    }
+
+    @Test
     void aPaidLinkWithTheWrongCaptureAmountCannotConfirmAnOrder() {
         server.expect(requestTo("https://provider.test/v1/payment_links/plink_1")).andRespond(withSuccess("""
                 {"id":"plink_1","reference_id":"%s","amount":4250,"amount_paid":4250,"currency":"INR","status":"paid",

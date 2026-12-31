@@ -56,4 +56,6 @@ Order checks the final Inventory receipt before confirming fulfillment. A lost s
 
 ## Verification
 
-Run `.\payment-service\mvnw.cmd -f payment-service/pom.xml verify` with Docker and Java 21. JUnit uses PostgreSQL Testcontainers and controlled provider responses for retries and refunds. The [gateway contract](../api-gateway/README.md#verify) starts the packaged services, signs in a shopper, delivers a signed test webhook twice and checks stock-backed order confirmation. Its HTTP fixture plays Razorpay and uses synthetic credentials. The dashboard walkthrough above exercises the merchant's own Razorpay sandbox.
+Run `.\payment-service\mvnw.cmd -f payment-service/pom.xml verify` with Docker and Java 21. The JUnit suite uses PostgreSQL Testcontainers to exercise ownership, retries, reconciliation without a webhook, and a worker restart during a late capture. Provider adapter tests also cover link cancellation at hold expiry, capture amount mismatches, and pending, processed and failed refunds.
+
+The [gateway contract](../api-gateway/README.md#verify) runs the packaged services with a Java HTTP fixture for Razorpay. Two shoppers compete for the last four units. A cancellation releases the winning order's stock. A late capture then triggers a full refund. The fixture loses the first link and refund responses so the test can verify recovery with the same reference and refund key. A second checkout purchases the four units and reaches CONFIRMED. The dashboard walkthrough above covers checkout and webhook delivery on the merchant's Razorpay test account.
