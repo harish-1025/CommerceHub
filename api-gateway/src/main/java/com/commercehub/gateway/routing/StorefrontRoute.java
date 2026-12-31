@@ -31,6 +31,10 @@ public enum StorefrontRoute {
     SELLER_PRODUCT(PRODUCT, BEARER, GET, "/api/v1/seller/products/{id:[0-9]+}"),
     UPDATE_PRODUCT(PRODUCT, BEARER, PUT, "/api/v1/seller/products/{id:[0-9]+}", "/api/v1/seller/products/{id:[0-9]+}/publication"),
 
+    START_PAYMENT(PAYMENT, BEARER, POST, "/api/v1/payments/orders/{id:[0-9a-fA-F-]+}"),
+    READ_PAYMENT(PAYMENT, BEARER, GET, "/api/v1/payments/orders/{id:[0-9a-fA-F-]+}"),
+    RAZORPAY_WEBHOOK(PAYMENT, PUBLIC, POST, "/webhooks/v1/razorpay"),
+
     CHECKOUT(ORDER, BEARER, POST, "/api/v1/orders/checkout"),
     READ_ORDERS(ORDER, BEARER, GET, "/api/v1/orders", "/api/v1/orders/{id:[0-9a-fA-F-]+}"),
 

@@ -58,6 +58,8 @@ class GatewayIT extends AuthServerFixture {
         try (var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
              var gateway = GatewayProcess.start("api-gateway", gatewaySettings());
              var order = GatewayProcess.start("order-service", orderSettings());
+             var provider = new RazorpayGatewayChecks(EDGE);
+             var payment = GatewayProcess.start("payment-service", paymentSettings(provider));
              var cart = GatewayProcess.start("cart-service", serviceSettings("cart"));
              var user = GatewayProcess.start("User-Service", serviceSettings("users"))) {
             awaitStatus(http, "/actuator/health", 200, gateway);
@@ -88,7 +90,7 @@ class GatewayIT extends AuthServerFixture {
                 var checkout = new CheckoutGatewayChecks(EDGE, productId);
                 orderToken = checkout.token(shopper, "gateway-shopper@example.org", "orders.self");
                 awaitReadStatus(http, EDGE + "/api/v1/orders", orderToken, 200, order);
-                savedOrder = checkout.exercise(shopper, orderToken, cartToken);
+                savedOrder = checkout.exercise(shopper, orderToken, cartToken, provider);
                 verifyInventoryAndRateLimit(http, inventory);
                 verifyCors(http);
                 for (String path : new String[]{"/internal/v1/reservations", "/eureka/apps", "/actuator/gateway/routes"}) {
@@ -270,6 +272,17 @@ class GatewayIT extends AuthServerFixture {
         env.put("GATEWAY_REQUESTS_PER_SECOND", "1");
         env.put("GATEWAY_BURST_CAPACITY", "16");
         env.put("SPRING_CLOUD_LOADBALANCER_CACHE_ENABLED", "false");
+        return env;
+    }
+
+    private Map<String, String> paymentSettings(RazorpayGatewayChecks provider) throws Exception {
+        var env = serviceSettings("payments");
+        env.put("PAYMENT_ORDER_CLIENT_SECRET", PAYMENT_ORDER_SECRET);
+        env.put("RAZORPAY_TEST_KEY_ID", "rzp_test_fixture");
+        env.put("RAZORPAY_TEST_KEY_SECRET", "test-provider-secret");
+        env.put("RAZORPAY_WEBHOOK_SECRET", RazorpayGatewayChecks.WEBHOOK_SECRET);
+        env.put("PAYMENT_RAZORPAY_API_URL", provider.url());
+        env.put("PAYMENT_RECOVERY_DELAY", "500ms");
         return env;
     }
 

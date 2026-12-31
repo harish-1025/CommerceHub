@@ -19,8 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class OrderRepository {
     private static final String HEADER = """
             SELECT id, created_at, reservation_expires_at, currency, subtotal,
-                   CASE WHEN status = 'AWAITING_PAYMENT' AND reservation_expires_at <= now()
-                        THEN 'EXPIRED' ELSE status END AS status
+                   COALESCE((SELECT outcome FROM order_payment_outcomes WHERE order_id = orders.id),
+                        CASE WHEN status = 'AWAITING_PAYMENT' AND reservation_expires_at <= now()
+                        THEN 'EXPIRED' ELSE status END) AS status
             FROM orders
             """;
     private final JdbcClient db;
@@ -97,8 +98,20 @@ public class OrderRepository {
     }
 
     public void expireHolds() {
-        db.sql("UPDATE orders SET status = 'EXPIRED' WHERE status = 'AWAITING_PAYMENT' AND reservation_expires_at <= now()")
+        db.sql("""
+                UPDATE orders SET status = 'EXPIRED' WHERE status = 'AWAITING_PAYMENT' AND reservation_expires_at <= now()
+                AND NOT EXISTS (SELECT 1 FROM order_payment_outcomes WHERE order_id = orders.id)
+                """)
                 .update();
+    }
+
+    public void storePaymentOutcome(UUID id, OrderStatus outcome) {
+        db.sql("""
+                INSERT INTO order_payment_outcomes (order_id, outcome) VALUES (?, ?)
+                ON CONFLICT (order_id) DO UPDATE SET outcome = EXCLUDED.outcome
+                WHERE (order_payment_outcomes.outcome = 'PAYMENT_CANCELLED' AND EXCLUDED.outcome = 'REFUND_PENDING')
+                   OR (order_payment_outcomes.outcome = 'REFUND_PENDING' AND EXCLUDED.outcome = 'REFUNDED')
+                """).params(id, outcome.name()).update();
     }
 
     private Order withItems(OrderSummary order) {

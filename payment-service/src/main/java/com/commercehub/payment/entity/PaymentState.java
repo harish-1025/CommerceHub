@@ -1,0 +1,6 @@
+package com.commercehub.payment.entity;
+
+public enum PaymentState {
+    CREATING, OPEN, CAPTURED, UNPAID, CONFIRMED, CLOSED,
+    REFUND_REQUIRED, REFUND_PENDING, REFUND_PROCESSED, REFUNDED, REFUND_FAILED
+}

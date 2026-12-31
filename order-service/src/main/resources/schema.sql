@@ -26,3 +26,8 @@ CREATE TABLE IF NOT EXISTS order_items (
     PRIMARY KEY (order_id, product_id),
     UNIQUE (order_id, sku)
 );
+
+CREATE TABLE IF NOT EXISTS order_payment_outcomes (
+    order_id uuid PRIMARY KEY REFERENCES orders(id),
+    outcome text NOT NULL CHECK (outcome IN ('CONFIRMED', 'PAYMENT_CANCELLED', 'REFUND_PENDING', 'REFUNDED'))
+);

@@ -34,11 +34,12 @@ public class GatewaySecurityConfig {
                                            @Value("${gateway.audiences.product}") String productAudience,
                                            @Value("${gateway.audiences.inventory}") String inventoryAudience,
                                            @Value("${gateway.audiences.cart}") String cartAudience,
-                                           @Value("${gateway.audiences.order}") String orderAudience) {
+                                           @Value("${gateway.audiences.order}") String orderAudience,
+                                           @Value("${gateway.audiences.payment}") String paymentAudience) {
         var managers = Map.of(Backend.USER, manager(decoder, userAudience),
                 Backend.PRODUCT, manager(decoder, productAudience),
                 Backend.INVENTORY, manager(decoder, inventoryAudience), Backend.CART, manager(decoder, cartAudience),
-                Backend.ORDER, manager(decoder, orderAudience));
+                Backend.ORDER, manager(decoder, orderAudience), Backend.PAYMENT, manager(decoder, paymentAudience));
 
         return apiSecurity(http)
                 .securityMatcher(matching(route -> !route.isPublic()))

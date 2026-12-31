@@ -34,7 +34,8 @@ public class OrderController {
         var order = result.order();
         var status = switch (order.status()) {
             case PENDING_RESERVATION -> HttpStatus.ACCEPTED;
-            case STOCK_REJECTED, EXPIRED -> HttpStatus.CONFLICT;
+            case CONFIRMED -> HttpStatus.OK;
+            case STOCK_REJECTED, EXPIRED, PAYMENT_CANCELLED, REFUND_PENDING, REFUNDED -> HttpStatus.CONFLICT;
             case AWAITING_PAYMENT -> result.created() ? HttpStatus.CREATED : HttpStatus.OK;
         };
         return ResponseEntity.status(status).location(URI.create("/api/v1/orders/" + order.id())).body(order);

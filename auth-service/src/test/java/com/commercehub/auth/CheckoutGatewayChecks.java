@@ -29,7 +29,7 @@ final class CheckoutGatewayChecks {
                 .required("access_token").asString();
     }
 
-    SavedOrder exercise(OAuthTestClient shopper, String orderToken, String cartToken) throws Exception {
+    SavedOrder exercise(OAuthTestClient shopper, String orderToken, String cartToken, RazorpayGatewayChecks payments) throws Exception {
         assertThat(shopper.json("GET", orders, null, cartToken).statusCode()).isEqualTo(401);
         assertThat(shopper.json("GET", orders, null, null).statusCode()).isEqualTo(401);
         String identityOnly = token(shopper, "gateway-shopper@example.org", "openid");
@@ -69,6 +69,11 @@ final class CheckoutGatewayChecks {
                     .doesNotHaveDuplicates();
             assertThat(List.of(firstOrder.required("status").asString(), secondOrder.required("status").asString()))
                     .containsExactlyInAnyOrder("AWAITING_PAYMENT", "STOCK_REJECTED");
+            boolean firstWon = firstOrder.required("status").asString().equals("AWAITING_PAYMENT");
+            var winner = firstWon ? first : second;
+            var won = firstWon ? firstOrder : secondOrder;
+            payments.pay(winner.http(), firstWon ? "last-stock-a@example.org" : "last-stock-b@example.org",
+                    winner.token(), won.required("id").asString());
         }
         assertThat(available(shopper)).isZero();
         return new SavedOrder(orders, key, confirmation(3, 21), placed);

@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: payment-service
+  datasource:
+    url: ${PAYMENT_DB_URL:jdbc:postgresql://localhost:5432/commercehub_payment_db}
+    username: ${PAYMENT_DB_USER:commercehub_payment}
+    password: ${PAYMENT_DB_PASSWORD:payment_local}
+  sql:
+    init:
+      mode: always
+  jackson:
+    mapper:
+      allow-coercion-of-scalars: false
+    deserialization:
+      fail-on-unknown-properties: true
+      accept-float-as-int: false
+  security:
+    oauth2:
+      client:
+        provider:
+          commercehub:
+            token-uri: ${OIDC_ISSUER_URI}/oauth2/token
+        registration:
+          order-settlement:
+            provider: commercehub
+            authorization-grant-type: client_credentials
+            client-id: commercehub-payment-order
+            client-secret: ${PAYMENT_ORDER_CLIENT_SECRET}
+            scope: orders.settle
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI}
+          audiences: ${PAYMENT_OIDC_AUDIENCE:payment-service}
+
+server:
+  port: ${PAYMENT_PORT:8086}
+
+eureka:
+  client:
+    enabled: ${DISCOVERY_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_SERVICE_URL:http://127.0.0.1:8761/eureka/}
+    healthcheck:
+      enabled: true
+  instance:
+    instance-id: ${spring.application.name}:${spring.application.instance_id:${random.uuid}}
+    health-check-url-path: /actuator/health
+    status-page-url-path: /actuator/health
+
+payment:
+  clients:
+    order-url: ${ORDER_SERVICE_URL:http://localhost:8085}
+    connect-timeout: ${PAYMENT_CONNECT_TIMEOUT:1s}
+    read-timeout: ${PAYMENT_READ_TIMEOUT:3s}
+  razorpay:
+    api-url: https://api.razorpay.com/v1
+    key-id: ${RAZORPAY_TEST_KEY_ID}
+    key-secret: ${RAZORPAY_TEST_KEY_SECRET}
+    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET}

@@ -33,6 +33,7 @@ gateway:
   audiences:
     user: ${OIDC_AUDIENCE:user-service}
     product: ${PRODUCT_OIDC_AUDIENCE:product-service}
+    payment: ${PAYMENT_OIDC_AUDIENCE:payment-service}
     order: ${ORDER_OIDC_AUDIENCE:order-service}
     cart: ${CART_OIDC_AUDIENCE:cart-service}
     inventory: ${INVENTORY_OIDC_AUDIENCE:inventory-service}

@@ -22,6 +22,8 @@ Each web registration has a distinct client secret held by the trusted storefron
 | commercehub-web-cart-service | cart-service | All accounts can request cart.self when the Cart client is enabled. |
 | commercehub-web-order-service | order-service | All accounts can request orders.self. Set AUTH_ORDER_WEB_CLIENT_SECRET to enable it. |
 | commercehub-order-cart | cart-service | Order reads a shopper's cart with cart.checkout.read. Set ORDER_CART_CLIENT_SECRET in Auth and Order. |
+| commercehub-web-payment-service | payment-service | All accounts can request payments.self. Set AUTH_PAYMENT_WEB_CLIENT_SECRET to enable it. |
+| commercehub-payment-order | order-service | Payment reads order quotes and reports settlement with orders.settle. Set PAYMENT_ORDER_CLIENT_SECRET in both services that participate in OAuth client registration and use (Auth and Payment). |
 | commercehub-order | inventory-service | The Order backend uses client_credentials with inventory.reserve. |
 
 The web clients also support the standard openid scope. An ID token describes sign-in to the client. Send the access token to the API. New registrations are always CUSTOMER. For this milestone a trusted database operator can promote a verified account by its immutable registration UUID, e.g. `UPDATE accounts SET role = 'SELLER' WHERE id = '<account-uuid>';` in the Auth database. Verify the account owner's identity independently before assigning a privileged role. Staff and seller are distinct roles.
