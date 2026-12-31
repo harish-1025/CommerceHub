@@ -77,10 +77,16 @@ final class CheckoutGatewayChecks {
             payments.cancelThenReportLateCapture(winner.http(), email, winner.token(), won.required("id").asString());
             assertThat(available(shopper)).as("refunded stock can be sold again").isEqualTo(4);
 
-            var replacement = terminal(winner, submit(winner, UUID.randomUUID().toString(), 4, 21));
+            String purchaseKey = UUID.randomUUID().toString();
+            var replacement = terminal(winner, submit(winner, purchaseKey, 4, 21));
             assertThat(replacement.required("status").asString()).isEqualTo("AWAITING_PAYMENT");
             String confirmed = replacement.required("id").asString();
             payments.pay(winner.http(), email, winner.token(), confirmed);
+            var replay = body(submit(winner, purchaseKey, 4, 21), 200);
+            assertThat(replay.required("id").asString()).isEqualTo(confirmed);
+            assertThat(replay.required("status").asString()).isEqualTo("CONFIRMED");
+            var loser = firstWon ? second : first;
+            payments.verifyOtherBuyerCannotAccess(loser.http(), firstWon ? "last-stock-b@example.org" : "last-stock-a@example.org", confirmed);
             expected = new NotificationGatewayChecks.Expected(email, confirmed, won.required("id").asString());
         }
         assertThat(available(shopper)).isZero();

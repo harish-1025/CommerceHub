@@ -118,6 +118,56 @@ final class StorefrontLifecycles {
         return id;
     }
 
+    record CurrencyAttempt(int checkoutHttp, int unitsAvailable, int orderCount, String orderStatus, Integer paymentHttp) {
+        void verifyRejectedBeforeReservation() {
+            assertThat(checkoutHttp).as("uncollectable EUR checkout: %s", this).isEqualTo(422);
+            assertThat(unitsAvailable).isOne();
+            assertThat(orderCount).isZero();
+        }
+    }
+
+    CurrencyAttempt tryCheckoutInAnUnsupportedCurrency() throws Exception {
+        var merchant = register("euro-merchant", AccountRole.SELLER);
+        var employee = register("euro-warehouse", AccountRole.STAFF);
+        var buyer = register("euro-buyer", AccountRole.CUSTOMER);
+        String seller = merchant.token("commercehub-web-product-service", PRODUCT_SECRET, "catalog.write");
+        String staff = employee.token("commercehub-web-inventory-service", INVENTORY_SECRET, "inventory.adjust");
+        String cart = buyer.token("commercehub-web-cart-service", CART_SECRET, "cart.self");
+        String orders = buyer.token("commercehub-web-order-service", ORDER_WEB_SECRET, "orders.self");
+        String payments = buyer.token("commercehub-web-payment-service", PAYMENT_WEB_SECRET, "payments.self");
+        String sku = "QA-EUR-GUIDE";
+        var details = Map.of("name", "Euro Guide", "price", 12, "currency", "EUR", "category", "field-books");
+        long id = json("POST", SELLER_PRODUCTS, seller, Map.of("sku", sku, "details", details), 201).required("id").asLong();
+        json("PUT", SELLER_PRODUCTS + "/" + id + "/publication", seller, null, 200);
+        String stock = "/api/v1/inventory/stock/" + sku;
+        json("PUT", stock, staff, Map.of("productId", id), 200);
+        request("POST", stock + "/adjustments", staff, Map.of("delta", 1, "reason", "Opening delivery"),
+                Map.of("Idempotency-Key", UUID.randomUUID().toString()), 200);
+        json("PUT", "/api/v1/cart/items/" + id, cart, Map.of("quantity", 1), 200);
+
+        var confirmation = Map.of("currency", "EUR", "items", java.util.List.of(
+                Map.of("productId", id, "quantity", 1, "unitPrice", 12)));
+        var checkout = api.json("POST", edge + "/api/v1/orders/checkout", JSON.writeValueAsString(confirmation), orders,
+                Map.of("Idempotency-Key", UUID.randomUUID().toString()));
+        // Collect the shopper-visible effects before checking the acceptance criteria.
+        String orderStatus = null;
+        Integer paymentHttp = null;
+        if (checkout.statusCode() >= 200 && checkout.statusCode() < 300) {
+            var order = JSON.readTree(checkout.body());
+            String orderId = order.required("id").asString();
+            var deadline = java.time.Instant.now().plusSeconds(30);
+            while (order.required("status").asString().equals("PENDING_RESERVATION") && java.time.Instant.now().isBefore(deadline)) {
+                Thread.sleep(500);
+                order = json("GET", "/api/v1/orders/" + orderId, orders, null, 200);
+            }
+            orderStatus = order.required("status").asString();
+            paymentHttp = api.json("POST", edge + "/api/v1/payments/orders/" + orderId, null, payments).statusCode();
+        }
+        int available = json("GET", "/api/v1/inventory/availability/" + sku, null, null, 200).required("available").asInt();
+        int count = json("GET", "/api/v1/orders", orders, null, 200).size();
+        return new CurrencyAttempt(checkout.statusCode(), available, count, orderStatus, paymentHttp);
+    }
+
     private void stockLedger(String sku, long productId, String staff) throws Exception {
         String stock = "/api/v1/inventory/stock/" + sku;
         var initial = json("PUT", stock, staff, Map.of("productId", productId), 200);
