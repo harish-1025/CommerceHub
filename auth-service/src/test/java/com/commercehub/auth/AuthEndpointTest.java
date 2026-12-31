@@ -18,6 +18,23 @@ class AuthEndpointTest extends AuthServerFixture {
     private final OAuthTestClient browser = new OAuthTestClient();
 
     @Test
+    void recipientEmailIsRestrictedToTheNotificationMachineClient() throws Exception {
+        String email = "notification-recipient@example.org";
+        var account = body(browser.register(email), 201);
+        String path = ISSUER + "/internal/v1/notification-recipients/" + account.required("id").asString();
+        var api = new OAuthTestClient();
+        assertThat(api.json("GET", path, null, null).statusCode()).isEqualTo(401);
+        var shopper = body(browser.signIn(email, USER_CLIENT, "users.self"), 200).required("access_token").asString();
+        assertThat(api.json("GET", path, null, shopper).statusCode()).isEqualTo(401);
+        var token = body(api.postForm("/oauth2/token", Map.of("grant_type", "client_credentials",
+                "scope", "accounts.notification-recipient"), basic("commercehub-notification", NOTIFICATION_SECRET)), 200)
+                .required("access_token").asString();
+        assertThat(body(api.json("GET", path, null, token), 200).required("email").asString()).isEqualTo(email);
+        assertThat(api.json("GET", ISSUER + "/internal/v1/notification-recipients/" + java.util.UUID.randomUUID(),
+                null, token).statusCode()).isEqualTo(404);
+    }
+
+    @Test
     void discoveryListsTheImplementedEndpointsAndPublishesOnlyPublicKeys() throws Exception {
         var oauth = getJson("/.well-known/oauth-authorization-server");
         var oidc = getJson("/.well-known/openid-configuration");

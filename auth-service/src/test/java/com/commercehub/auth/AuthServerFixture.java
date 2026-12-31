@@ -31,6 +31,7 @@ abstract class AuthServerFixture {
     static final String ORDER_WEB_SECRET = "test-storefront-order-client";
     static final String CART_READER_SECRET = "test-order-cart-reader-secret";
     static final String CART_SECRET = "test-cart-service-client-secret";
+    static final String NOTIFICATION_SECRET = "test-notification-recipient-secret";
     static final String ORDER_SECRET = "test-order-service-client-secret";
     static final String CALLBACK = "http://127.0.0.1:3000/callback";
 
@@ -56,6 +57,7 @@ abstract class AuthServerFixture {
         properties.add("auth.clients.user", () -> USER_SECRET);
         properties.add("auth.clients.product", () -> PRODUCT_SECRET);
         properties.add("auth.clients.inventory", () -> INVENTORY_SECRET);
+        properties.add("auth.clients.notification-recipient", () -> NOTIFICATION_SECRET);
         properties.add("auth.clients.payment-web", () -> PAYMENT_WEB_SECRET);
         properties.add("auth.clients.payment-order", () -> PAYMENT_ORDER_SECRET);
         properties.add("auth.clients.order-web", () -> ORDER_WEB_SECRET);

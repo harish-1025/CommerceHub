@@ -1,0 +1,64 @@
+spring:
+  application:
+    name: notification-service
+  datasource:
+    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5432/commercehub_notification_db}
+    username: ${NOTIFICATION_DB_USER:commercehub_notification}
+    password: ${NOTIFICATION_DB_PASSWORD:notification_local}
+  sql:
+    init:
+      mode: always
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: commercehub-notification-v1
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
+    producer:
+      acks: all
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": ${SMTP_AUTH:false}
+      "[mail.smtp.starttls.enable]": ${SMTP_STARTTLS:false}
+      "[mail.smtp.starttls.required]": ${SMTP_STARTTLS:false}
+      "[mail.smtp.ssl.checkserveridentity]": true
+      "[mail.smtp.connectiontimeout]": 3000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
+  security:
+    oauth2:
+      client:
+        provider:
+          commercehub:
+            token-uri: ${OIDC_ISSUER_URI}/oauth2/token
+        registration:
+          recipients:
+            provider: commercehub
+            authorization-grant-type: client_credentials
+            client-id: commercehub-notification
+            client-secret: ${NOTIFICATION_AUTH_CLIENT_SECRET}
+            scope: accounts.notification-recipient
+
+server:
+  port: ${NOTIFICATION_PORT:8087}
+notification:
+  issuer: ${OIDC_ISSUER_URI}
+  from: ${NOTIFICATION_FROM:orders@commercehub.test}
+
+eureka:
+  client:
+    enabled: ${DISCOVERY_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_SERVICE_URL:http://127.0.0.1:8761/eureka/}
+    healthcheck:
+      enabled: true
+  instance:
+    instance-id: ${spring.application.name}:${spring.application.instance_id:${random.uuid}}
+    health-check-url-path: /actuator/health
+    status-page-url-path: /actuator/health
