@@ -24,17 +24,27 @@ jobs:
           docker compose run --rm notification-db-init
           docker compose run --rm notification-db-init
           docker compose exec -T -e PGPASSWORD=notification_local postgres psql -h localhost -U commercehub_notification -d commercehub_notification_db -c 'SELECT current_user'
-      - name: Provision Kafka topics and local SMTP
-        run: |
-          docker compose up -d --wait kafka mailpit
-          docker compose run --rm kafka-init
-          docker compose run --rm kafka-init
-          docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --describe --topic order-events.DLT
       - name: Run notification contracts with PostgreSQL
         working-directory: notification-service
         run: |
           set -o pipefail
           bash mvnw --batch-mode --no-transfer-progress verify 2>&1 | tee "$RUNNER_TEMP/notification-maven.log"
+      - name: Provision Kafka topics and local SMTP
+        run: |
+          set -o pipefail
+          {
+            docker compose up -d --wait kafka mailpit &&
+            docker compose run --rm kafka-init &&
+            docker compose run --rm kafka-init &&
+            docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --describe --topic order-events.DLT
+          } 2>&1 | tee "$RUNNER_TEMP/notification-compose.log"
+      - name: Report broker and mailbox startup errors
+        if: failure()
+        run: |
+          if [[ -f "$RUNNER_TEMP/notification-compose.log" ]]; then
+            { tail -n 15 "$RUNNER_TEMP/notification-compose.log"; docker compose logs --tail=20 kafka mailpit; } |
+              tail -c 8000 | awk '{print "::warning::" $0}'
+          fi
       - name: Publish test summary
         if: always()
         run: |
