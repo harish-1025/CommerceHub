@@ -67,6 +67,11 @@ public class OAuthClientConfig {
             clients.add(baseClient(ServiceAudience.PAYMENT_ORDER, passwords.encode(secrets.paymentOrder()))
                     .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS).scope("orders.settle").build());
         }
+        if (secrets.notificationRecipient() != null) {
+            clients.add(baseClient(ServiceAudience.NOTIFICATION_CLIENT, passwords.encode(secrets.notificationRecipient()))
+                    .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                    .scope(ServiceAudience.RECIPIENT_SCOPE).build());
+        }
         return new InMemoryRegisteredClientRepository(clients);
     }
 

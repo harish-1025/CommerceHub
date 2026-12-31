@@ -31,3 +31,13 @@ CREATE TABLE IF NOT EXISTS order_payment_outcomes (
     order_id uuid PRIMARY KEY REFERENCES orders(id),
     outcome text NOT NULL CHECK (outcome IN ('CONFIRMED', 'PAYMENT_CANCELLED', 'REFUND_PENDING', 'REFUNDED'))
 );
+
+CREATE TABLE IF NOT EXISTS order_outbox (
+    event_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_id uuid NOT NULL REFERENCES orders(id),
+    event_type text NOT NULL CHECK (event_type IN ('OrderConfirmed', 'OrderRefunded')),
+    occurred_at timestamptz NOT NULL DEFAULT now(),
+    published_at timestamptz,
+    UNIQUE (order_id, event_type)
+);
+CREATE INDEX IF NOT EXISTS order_outbox_pending ON order_outbox (occurred_at, event_id) WHERE published_at IS NULL;

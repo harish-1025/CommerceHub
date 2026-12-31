@@ -42,6 +42,15 @@ final class RazorpayGatewayChecks implements AutoCloseable {
         assertThat(link.refundAttempts.get()).isEqualTo(2);
     }
 
+    void verifyOtherBuyerCannotAccess(OAuthTestClient buyer, String email, String orderId) throws Exception {
+        String token = body(buyer.signIn(email, "commercehub-web-payment-service",
+                AuthServerFixture.PAYMENT_WEB_SECRET, "payments.self"), 200).required("access_token").asString();
+        String path = edge + "/api/v1/payments/orders/" + orderId;
+        assertThat(buyer.json("GET", path, null, token).statusCode()).isEqualTo(404);
+        assertThat(buyer.json("POST", path, null, token).statusCode()).isEqualTo(404);
+        assertThat(provider.forOrder(orderId).creationAttempts.get()).isOne();
+    }
+
     private String start(OAuthTestClient shopper, String email, String orderToken, String orderId) throws Exception {
         String token = body(shopper.signIn(email, "commercehub-web-payment-service",
                 AuthServerFixture.PAYMENT_WEB_SECRET, "payments.self"), 200).required("access_token").asString();

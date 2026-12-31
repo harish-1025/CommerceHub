@@ -57,7 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @Testcontainers
 @SpringBootTest(properties = {"OIDC_ISSUER_URI=https://issuer.example", "ORDER_CART_CLIENT_SECRET=cart-test-secret",
-        "AUTH_ORDER_CLIENT_SECRET=inventory-test-secret", "order.recovery-delay=1h",
+        "AUTH_ORDER_CLIENT_SECRET=inventory-test-secret", "order.recovery-delay=1h", "order.outbox-enabled=false",
         "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://issuer.example/keys"})
 @AutoConfigureMockMvc
 class CheckoutContractTests {
@@ -70,6 +70,7 @@ class CheckoutContractTests {
     @Autowired MockMvc api;
     @Autowired JdbcClient db;
     @Autowired OrderRepository orders;
+    @Autowired org.springframework.transaction.support.TransactionTemplate transactions;
     @Autowired ReservationRecovery recovery;
     @MockitoBean CartClient cart;
     @MockitoBean CatalogClient catalog;
@@ -89,6 +90,44 @@ class CheckoutContractTests {
         when(catalog.publishedProduct(7)).thenReturn(product(PRICE));
         when(inventory.lookup(any())).thenReturn(Optional.empty());
         when(inventory.reserve(any())).thenAnswer(call -> receipt(call.getArgument(0)));
+    }
+
+    @Test
+    void outcomeAndOutboxCommitTogetherAndRepeatedSettlementEmitsOneEvent() {
+        var item = new OrderItem(7L, "BOOK", "Book", 1, PRICE);
+        UUID id = UUID.randomUUID();
+        orders.create(new Shopper("issuer", owner), UUID.randomUUID(), id, "USD", List.of(item));
+        transactions.executeWithoutResult(tx -> {
+            orders.storePaymentOutcome(id, OrderStatus.CONFIRMED);
+            tx.setRollbackOnly();
+        });
+        assertThat(orders.get(id).status()).isEqualTo(OrderStatus.PENDING_RESERVATION);
+        assertThat(events(id)).isEmpty();
+
+        orders.storePaymentOutcome(id, OrderStatus.PAYMENT_CANCELLED);
+        orders.storePaymentOutcome(id, OrderStatus.REFUND_PENDING);
+        assertThat(events(id)).isEmpty();
+        orders.storePaymentOutcome(id, OrderStatus.REFUNDED);
+        orders.storePaymentOutcome(id, OrderStatus.REFUNDED);
+        orders.storePaymentOutcome(id, OrderStatus.CONFIRMED);
+        assertThat(events(id)).containsExactly("OrderRefunded");
+    }
+
+    private List<String> events(UUID orderId) {
+        return db.sql("SELECT event_type FROM order_outbox WHERE order_id=?").param(orderId).query(String.class).list();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"INR", "USD"})
+    void supportedCurrencyPreservesTheConfirmedTotalAndReservesStock(String currency) throws Exception {
+        BigDecimal price = new BigDecimal("12.50");
+        when(cart.snapshot(owner)).thenReturn(new CartClient.Snapshot(List.of(new CartClient.Line(7, "BOOK", 2, price)), currency));
+        when(catalog.publishedProduct(7)).thenReturn(new CatalogClient.Product(7L, "BOOK", "Field Guide", price, currency, "PUBLISHED"));
+        String confirmation = CONFIRMATION.replace("USD", currency).replace("9.1234", "12.50");
+        checkout(UUID.randomUUID(), confirmation).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.currency").value(currency)).andExpect(jsonPath("$.subtotal").value(25))
+                .andExpect(jsonPath("$.status").value("AWAITING_PAYMENT"));
+        verify(inventory).reserve(any());
     }
 
     @Test
@@ -238,6 +277,38 @@ class CheckoutContractTests {
     void invalidConfirmationsAreRejectedBeforeAnyDependencyCall(String payload) throws Exception {
         checkout(UUID.randomUUID(), payload).andExpect(status().isBadRequest());
         verifyNoInteractions(cart, catalog, inventory);
+    }
+
+    @Test
+    void paymentLookupAndSettlementRequireTheMachineIdentityAndTheOrderOwner() throws Exception {
+        UUID key = UUID.randomUUID();
+        checkout(key, CONFIRMATION).andExpect(status().isCreated());
+        var shopper = new Shopper("https://issuer.example", owner);
+        var order = orders.byKey(shopper, key).orElseThrow();
+        String path = "/internal/v1/payment-orders/" + order.id();
+        var scope = new SimpleGrantedAuthority("SCOPE_orders.settle");
+        var machine = jwt().jwt(token -> token.issuer(shopper.issuer()).subject("commercehub-payment-order")).authorities(scope);
+        var customer = jwt().jwt(token -> token.issuer(shopper.issuer()).subject(owner)).authorities(scope);
+        String body = """
+                {"signal":"CAPTURED","amount":18.2468,"currency":"USD"}
+                """;
+        api.perform(get(path).param("accountId", owner)).andExpect(status().isUnauthorized());
+        api.perform(get(path).param("accountId", owner).with(customer)).andExpect(status().isForbidden());
+        api.perform(put(path).param("accountId", owner).with(customer).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+
+        String other = UUID.randomUUID().toString();
+        api.perform(get(path).param("accountId", other).with(machine)).andExpect(status().isNotFound());
+        api.perform(put(path).param("accountId", other).with(machine).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound());
+        api.perform(get(path).param("accountId", owner).with(machine)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(order.id().toString())).andExpect(jsonPath("$.currency").value("USD"))
+                .andExpect(jsonPath("$.status").value("AWAITING_PAYMENT"));
+        api.perform(put(path).param("accountId", owner).with(machine).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("18.2468", "10"))).andExpect(status().isConflict());
+        assertThat(orders.get(order.id()).status()).isEqualTo(OrderStatus.AWAITING_PAYMENT);
+        verify(inventory, never()).settle(any(), anyBoolean());
+        assertThat(events(order.id())).isEmpty();
     }
 
     private ResultActions checkout(UUID key, String body) throws Exception {
