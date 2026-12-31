@@ -9,13 +9,14 @@ The storefront calls one address, `http://localhost:8080`. Spring Cloud Gateway 
 | Product | Create category, create/read/update/publish seller product | Product access token |
 | Inventory | GET /api/v1/inventory/availability/{sku} | Public |
 | Inventory | Stock setup, adjustment, movement history | Inventory access token |
+| Cart | Read cart, set item quantity, remove item, clear cart | Cart access token with cart.self |
 | User | Create profile, self profile, addresses, seller profile, staff user operations | User access token |
 
 Sign in and refresh directly at the canonical Auth issuer. Storefront bearer requests carry the original access token to their destination. Public routes drop Authorization, and storefront routes strip cookies. Host preservation keeps resource creation Location headers usable by the client. The gateway exposes its own health summary at GET /actuator/health. Unknown method/path pairs, registry endpoints, service-ID prefixes and internal reservation routes return 404.
 
 ## Start locally
 
-1. Start the [discovery server](../discovery-server/README.md) and the four services. Set DISCOVERY_ENABLED=true on the four backends and use the same authenticated EUREKA_SERVICE_URL in their terminals.
+1. Start the [discovery server](../discovery-server/README.md) and Auth, User, Product, Inventory and Cart. Set DISCOVERY_ENABLED=true on each backend and use the same authenticated EUREKA_SERVICE_URL in their terminals.
 2. Run `docker compose --profile gateway up -d gateway-redis` from the repository root. Redis is bound to loopback for local development.
 3. In the gateway terminal set EUREKA_SERVICE_URL to the registry URL including its credentials and trailing /eureka/. Set OIDC_ISSUER_URI to the exact Auth issuer used by the APIs. Run the gateway with Java 21.
 
@@ -35,7 +36,7 @@ Browse GET /api/v1/products through port 8080. Obtain a user-service access toke
 | GATEWAY_PORT | 8080 | Storefront HTTP port |
 | GATEWAY_ALLOWED_ORIGINS | http://localhost:3000 | Comma-separated browser origins for the storefront APIs |
 | OIDC_ISSUER_URI | http://localhost:9000 | Trusted issuer for signature, time and issuer validation |
-| OIDC_AUDIENCE / PRODUCT_OIDC_AUDIENCE / INVENTORY_OIDC_AUDIENCE | user-service / product-service / inventory-service | Required audience per protected destination |
+| OIDC_AUDIENCE / PRODUCT_OIDC_AUDIENCE / INVENTORY_OIDC_AUDIENCE / CART_OIDC_AUDIENCE | user-service / product-service / inventory-service / cart-service | Required audience per protected destination |
 | GATEWAY_REDIS_HOST / GATEWAY_REDIS_PORT | 127.0.0.1 / 6379 | Redis for shared rate-limit buckets |
 | GATEWAY_REQUESTS_PER_SECOND / GATEWAY_BURST_CAPACITY | 20 / 40 | Refill per second and bucket capacity per route and client |
 
@@ -43,13 +44,13 @@ Rate limiting uses the authenticated subject on protected routes and the connect
 
 ## Verify
 
-JUnit checks the method/path policy in the gateway module. The gateway-contract Maven profile in Auth starts real Auth, Eureka, Redis, PostgreSQL and the packaged applications. It checks registration, public catalog browsing, profile creation and reading, wrong audiences, staff authorization, CORS preflight, throttling, internal paths and the response after Product shuts down.
+JUnit checks the method/path policy in the gateway module. The gateway-contract Maven profile in Auth starts real Auth, Eureka, Redis, PostgreSQL and the packaged applications. It checks registration, public catalog browsing, profile creation and reading, wrong audiences, staff authorization, CORS preflight, throttling, internal paths cart ownership and totals, and cart behavior after Product shuts down.
 
 From the repository root with Java 21 and Docker:
 
 ```powershell
 .\api-gateway\mvnw.cmd -f api-gateway\pom.xml verify
-foreach ($module in @('discovery-server', 'User-Service', 'product-service', 'inventory-service')) {
+foreach ($module in @('discovery-server', 'User-Service', 'product-service', 'inventory-service', 'cart-service')) {
     & ".\$module\mvnw.cmd" -f "$module/pom.xml" -DskipTests package
     if ($LASTEXITCODE -ne 0) { throw "Could not package $module" }
 }

@@ -41,6 +41,18 @@ services:
       - ./infrastructure/postgres/inventory-db.sql:/init/inventory-db.sql:ro
     command: ["psql", "-h", "postgres", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-f", "/init/inventory-db.sql"]
 
+  cart-db-init:
+    image: postgres:17
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: postgres
+      CART_DB_PASSWORD: ${CART_DB_PASSWORD:-cart_local}
+    volumes:
+      - ./infrastructure/postgres/cart-db.sql:/init/cart-db.sql:ro
+    command: ["psql", "-h", "postgres", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-f", "/init/cart-db.sql"]
+
   auth-db-init:
     image: postgres:17
     depends_on:

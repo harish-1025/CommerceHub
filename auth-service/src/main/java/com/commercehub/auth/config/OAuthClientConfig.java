@@ -1,6 +1,7 @@
 package com.commercehub.auth.config;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.commercehub.auth.security.ServiceAudience;
@@ -43,11 +44,15 @@ public class OAuthClientConfig {
                 .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
                 .scope(ServiceAudience.RESERVATION_SCOPE)
                 .build();
-        return new InMemoryRegisteredClientRepository(List.of(
+        var clients = new ArrayList<>(List.of(
                 webClient(ServiceAudience.USER, passwords.encode(secrets.user()), redirectUri),
                 webClient(ServiceAudience.PRODUCT, passwords.encode(secrets.product()), redirectUri),
                 webClient(ServiceAudience.INVENTORY, passwords.encode(secrets.inventory()), redirectUri),
                 order));
+        if (secrets.cart() != null) {
+            clients.add(webClient(ServiceAudience.CART, passwords.encode(secrets.cart()), redirectUri));
+        }
+        return new InMemoryRegisteredClientRepository(clients);
     }
 
     private RegisteredClient webClient(ServiceAudience service, String secretHash, String redirectUri) {

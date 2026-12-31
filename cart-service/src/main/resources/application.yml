@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: cart-service
+  datasource:
+    url: ${CART_DB_URL:jdbc:postgresql://localhost:5432/commercehub_cart_db}
+    username: ${CART_DB_USER:commercehub_cart}
+    password: ${CART_DB_PASSWORD:cart_local}
+  sql:
+    init:
+      mode: always
+  jackson:
+    mapper:
+      allow-coercion-of-scalars: false
+    deserialization:
+      fail-on-unknown-properties: true
+      accept-float-as-int: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI}
+          audiences: ${CART_OIDC_AUDIENCE:cart-service}
+
+server:
+  port: ${CART_PORT:8084}
+
+eureka:
+  client:
+    enabled: ${DISCOVERY_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_SERVICE_URL:http://127.0.0.1:8761/eureka/}
+    healthcheck:
+      enabled: true
+  instance:
+    instance-id: ${spring.application.name}:${spring.application.instance_id:${random.uuid}}
+    health-check-url-path: /actuator/health
+    status-page-url-path: /actuator/health
+
+cart:
+  clients:
+    product-url: ${PRODUCT_SERVICE_URL:http://localhost:8082}
+    inventory-url: ${INVENTORY_SERVICE_URL:http://localhost:8083}
+    connect-timeout: ${CART_CONNECT_TIMEOUT:1s}
+    read-timeout: ${CART_READ_TIMEOUT:2s}

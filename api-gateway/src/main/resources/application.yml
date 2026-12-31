@@ -33,6 +33,7 @@ gateway:
   audiences:
     user: ${OIDC_AUDIENCE:user-service}
     product: ${PRODUCT_OIDC_AUDIENCE:product-service}
+    cart: ${CART_OIDC_AUDIENCE:cart-service}
     inventory: ${INVENTORY_OIDC_AUDIENCE:inventory-service}
   rate-limit:
     per-second: ${GATEWAY_REQUESTS_PER_SECOND:20}

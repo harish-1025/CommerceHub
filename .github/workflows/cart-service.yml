@@ -1,0 +1,43 @@
+name: Cart Service
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: cart-service/pom.xml
+      - name: Verify repeatable database setup and role
+        run: |
+          docker compose run --rm cart-db-init
+          docker compose run --rm cart-db-init
+          docker compose exec -T -e PGPASSWORD=cart_local postgres psql -h localhost -U commercehub_cart -d commercehub_cart_db -c 'SELECT current_user'
+      - name: Run cart contracts with PostgreSQL
+        working-directory: cart-service
+        run: |
+          set -o pipefail
+          bash mvnw --batch-mode --no-transfer-progress verify 2>&1 | tee "$RUNNER_TEMP/cart-maven.log"
+      - name: Publish test summary
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/cart-maven.log" ]]; then
+            awk '/Tests run:.* -- in com\.commercehub\./ {print "::notice::" $0}
+                 /\[ERROR\]|Caused by:|expected:|but was:/ {print "::error::" $0}' "$RUNNER_TEMP/cart-maven.log" | head -c 18000 || true
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: cart-junit-results
+          path: cart-service/target/surefire-reports/*.xml

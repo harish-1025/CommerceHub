@@ -19,13 +19,14 @@ Each web registration has a distinct client secret held by the trusted storefron
 | commercehub-web-user-service | user-service | All accounts can request users.self. Sellers can request seller.profile. Staff can request users.admin. |
 | commercehub-web-product-service | product-service | Sellers can request catalog.write. Staff can request catalog.categories.write. |
 | commercehub-web-inventory-service | inventory-service | Staff can request inventory.adjust. |
+| commercehub-web-cart-service | cart-service | All accounts can request cart.self when the Cart client is enabled. |
 | commercehub-order | inventory-service | The Order backend uses client_credentials with inventory.reserve. |
 
-The three web clients also support the standard openid scope. An ID token describes sign-in to the client. Send the access token to the API. New registrations are always CUSTOMER. For this milestone a trusted database operator can promote a verified account by its immutable registration UUID, e.g. `UPDATE accounts SET role = 'SELLER' WHERE id = '<account-uuid>';` in the Auth database. Verify the account owner's identity independently before assigning a privileged role. Staff and seller are distinct roles.
+The web clients also support the standard openid scope. An ID token describes sign-in to the client. Send the access token to the API. New registrations are always CUSTOMER. For this milestone a trusted database operator can promote a verified account by its immutable registration UUID, e.g. `UPDATE accounts SET role = 'SELLER' WHERE id = '<account-uuid>';` in the Auth database. Verify the account owner's identity independently before assigning a privileged role. Staff and seller are distinct roles.
 
 ## Run locally with Java 21 and Docker
 
-From the repository root in PowerShell, set `AUTH_DB_PASSWORD` before the first database initialization (Compose uses auth_local for local development if omitted). Choose four distinct client secrets of at least 16 characters. Generate a local signing key once. Use the same file and password after restarts.
+From the repository root in PowerShell, set `AUTH_DB_PASSWORD` before the first database initialization (Compose uses auth_local for local development if omitted). Choose distinct client secrets of 16 to 72 characters. Set AUTH_CART_CLIENT_SECRET to enable the Cart web client. Generate a local signing key once. Use the same file and password after restarts.
 
 ```powershell
 $env:AUTH_DB_PASSWORD = 'auth_local'
@@ -37,6 +38,7 @@ $env:AUTH_KEY_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Key
 $env:AUTH_USER_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'User client secret' -AsSecureString)).Password
 $env:AUTH_PRODUCT_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Product client secret' -AsSecureString)).Password
 $env:AUTH_INVENTORY_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Inventory client secret' -AsSecureString)).Password
+$env:AUTH_CART_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Cart client secret' -AsSecureString)).Password
 $env:AUTH_ORDER_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Distinct Order backend secret' -AsSecureString)).Password
 $env:OIDC_ISSUER_URI = 'http://localhost:9000'
 .\mvnw.cmd spring-boot:run

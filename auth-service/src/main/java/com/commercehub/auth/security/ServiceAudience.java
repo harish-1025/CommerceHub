@@ -6,7 +6,8 @@ import java.util.Set;
 public enum ServiceAudience {
     USER("user-service", Set.of("users.self", "seller.profile", "users.admin")),
     PRODUCT("product-service", Set.of("catalog.write", "catalog.categories.write")),
-    INVENTORY("inventory-service", Set.of("inventory.adjust"));
+    INVENTORY("inventory-service", Set.of("inventory.adjust")),
+    CART("cart-service", Set.of("cart.self"));
 
     public static final String ORDER_CLIENT = "commercehub-order";
     public static final String RESERVATION_SCOPE = "inventory.reserve";
