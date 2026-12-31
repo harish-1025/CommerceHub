@@ -29,7 +29,7 @@ final class CheckoutGatewayChecks {
                 .required("access_token").asString();
     }
 
-    void exercise(OAuthTestClient shopper, String orderToken, String cartToken) throws Exception {
+    SavedOrder exercise(OAuthTestClient shopper, String orderToken, String cartToken) throws Exception {
         assertThat(shopper.json("GET", orders, null, cartToken).statusCode()).isEqualTo(401);
         assertThat(shopper.json("GET", orders, null, null).statusCode()).isEqualTo(401);
         String identityOnly = token(shopper, "gateway-shopper@example.org", "openid");
@@ -46,20 +46,46 @@ final class CheckoutGatewayChecks {
         String id = placed.required("id").asString();
         assertThat(body(submit(buyer, key, 3, 21), 200).required("id").asString()).isEqualTo(id);
         assertThat(submit(buyer, key, 2, 21).statusCode()).isEqualTo(409);
-        assertThat(body(shopper.json("GET", orders, null, orderToken), 200).size()).isEqualTo(1);
+        var history = body(shopper.json("GET", orders + "?page=0&size=1", null, orderToken), 200);
+        assertThat(history.size()).isEqualTo(1);
+        assertThat(history.at("/0/id").asString()).isEqualTo(id);
+        assertThat(history.at("/0/subtotal").decimalValue()).isEqualByComparingTo("63");
+        assertThat(body(shopper.json("GET", orders + "?page=1&size=1", null, orderToken), 200).size()).isZero();
+        assertThat(shopper.json("GET", orders + "?size=101", null, orderToken).statusCode()).isEqualTo(400);
+        assertThat(shopper.json("GET", orders + "?page=-1", null, orderToken).statusCode()).isEqualTo(400);
+        assertThat(body(shopper.json("GET", orders + "/" + id, null, orderToken), 200)).isEqualTo(placed);
         assertThat(available(shopper)).isEqualTo(4);
 
         var first = newBuyer("last-stock-a");
         var second = newBuyer("last-stock-b");
         assertThat(first.http().json("GET", orders + "/" + id, null, first.token()).statusCode()).isEqualTo(404);
         try (var workers = Executors.newFixedThreadPool(2)) {
-            var a = workers.submit(() -> terminal(first, submit(first, UUID.randomUUID().toString(), 4, 21)));
-            var b = workers.submit(() -> terminal(second, submit(second, UUID.randomUUID().toString(), 4, 21)));
-            assertThat(List.of(a.get(40, TimeUnit.SECONDS).required("status").asString(),
-                    b.get(40, TimeUnit.SECONDS).required("status").asString()))
+            // Each shopper is entitled to an independent checkout even when the same key is supplied.
+            var a = workers.submit(() -> terminal(first, submit(first, key, 4, 21)));
+            var b = workers.submit(() -> terminal(second, submit(second, key, 4, 21)));
+            var firstOrder = a.get(40, TimeUnit.SECONDS);
+            var secondOrder = b.get(40, TimeUnit.SECONDS);
+            assertThat(List.of(id, firstOrder.required("id").asString(), secondOrder.required("id").asString()))
+                    .doesNotHaveDuplicates();
+            assertThat(List.of(firstOrder.required("status").asString(), secondOrder.required("status").asString()))
                     .containsExactlyInAnyOrder("AWAITING_PAYMENT", "STOCK_REJECTED");
         }
         assertThat(available(shopper)).isZero();
+        return new SavedOrder(orders, key, confirmation(3, 21), placed);
+    }
+
+    record SavedOrder(String ordersUrl, String key, String confirmation, JsonNode snapshot) {
+        void verifyAfterOutage(OAuthTestClient shopper, String token) throws Exception {
+            var id = snapshot.required("id").asString();
+            assertThat(body(shopper.json("GET", ordersUrl + "/" + id, null, token), 200)).isEqualTo(snapshot);
+            var history = body(shopper.json("GET", ordersUrl, null, token), 200);
+            assertThat(history.size()).isEqualTo(1);
+            assertThat(history.at("/0/id").asString()).isEqualTo(id);
+            var replay = shopper.json("POST", ordersUrl + "/checkout", confirmation, token, Map.of("Idempotency-Key", key));
+            assertThat(body(replay, 200)).isEqualTo(snapshot);
+            assertThat(replay.headers().firstValue("Location").map(java.net.URI::create)
+                    .map(java.net.URI::getPath)).contains("/api/v1/orders/" + id);
+        }
     }
 
     private record Buyer(OAuthTestClient http, String token) {}

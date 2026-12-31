@@ -1,6 +1,7 @@
 package com.commercehub.order;
 
 import java.math.BigDecimal;
+import java.net.SocketTimeoutException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -13,20 +14,31 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import com.commercehub.order.client.*;
 import com.commercehub.order.entity.Order;
+import com.commercehub.order.entity.OrderItem;
+import com.commercehub.order.entity.OrderStatus;
+import com.commercehub.order.entity.Shopper;
+import com.commercehub.order.repository.OrderRepository;
+import com.commercehub.order.service.ReservationCoordinator;
 import com.commercehub.order.exception.DependencyException;
 import com.commercehub.order.service.ReservationRecovery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.client.RestClient;
 import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -35,6 +47,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -53,6 +69,7 @@ class CheckoutContractTests {
     @Container static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17");
     @Autowired MockMvc api;
     @Autowired JdbcClient db;
+    @Autowired OrderRepository orders;
     @Autowired ReservationRecovery recovery;
     @MockitoBean CartClient cart;
     @MockitoBean CatalogClient catalog;
@@ -145,6 +162,82 @@ class CheckoutContractTests {
         checkout(key, CONFIRMATION).andExpect(status().isConflict()).andExpect(jsonPath("$.status").value("STOCK_REJECTED"));
         checkout(key, CONFIRMATION).andExpect(status().isConflict());
         verify(inventory, times(1)).reserve(any());
+    }
+
+    @Test
+    void aLostReserveReplyAndAnIncompleteReceiptKeepTheOrderPendingUntilBothLinesAreConfirmed() throws Exception {
+        UUID id = UUID.randomUUID();
+        UUID key = UUID.randomUUID();
+        var lines = List.of(new OrderItem(7, "BOOK", "Field Guide", 2, PRICE),
+                new OrderItem(8, "MAP", "Map", 3, new BigDecimal("1.2500")));
+        orders.create(new Shopper("https://issuer.example", owner), key, id, "USD", lines);
+
+        var http = RestClient.builder().baseUrl("http://inventory.test");
+        var transport = MockRestServiceServer.bindTo(http).build();
+        var credentials = mock(ServiceCredentials.class);
+        when(credentials.token("inventory-writer")).thenReturn("test-inventory-token");
+        var coordinator = new ReservationCoordinator(orders, new ReservationClient(http.build(), credentials));
+        String collection = "http://inventory.test/internal/v1/reservations";
+        String lookup = collection + "/" + id;
+        String expiry = Instant.now().plusSeconds(600).toString();
+        String receipt = """
+                {"id":"%s","orderReference":"%s","status":"ACTIVE","expiresAt":"%s","items":%s}
+                """;
+        transport.expect(requestTo(lookup)).andExpect(method(HttpMethod.GET))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        transport.expect(requestTo(collection)).andExpect(method(HttpMethod.POST))
+                .andExpect(header("Idempotency-Key", id.toString()))
+                .andExpect(header("Authorization", "Bearer test-inventory-token"))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.content().json("""
+                        {"orderReference":"%s","items":[{"sku":"BOOK","quantity":2},{"sku":"MAP","quantity":3}]}
+                        """.formatted(id)))
+                .andRespond(withException(new SocketTimeoutException("Lost reserve response")));
+        transport.expect(requestTo(lookup)).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(receipt.formatted(id, id, expiry, "{\"BOOK\":2}"), MediaType.APPLICATION_JSON));
+        transport.expect(requestTo(lookup)).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(receipt.formatted(id, id, expiry, "{\"BOOK\":2,\"MAP\":3}"), MediaType.APPLICATION_JSON));
+
+        assertThat(coordinator.advance(id).status()).isEqualTo(OrderStatus.PENDING_RESERVATION);
+        // Model recovery after the checkout window. An existing hold must still be reconciled.
+        db.sql("UPDATE orders SET created_at = now() - interval '11 minutes', next_attempt_at = now() WHERE id = ?")
+                .param(id).update();
+        assertThat(coordinator.advance(id).status()).isEqualTo(OrderStatus.PENDING_RESERVATION);
+        db.sql("UPDATE orders SET next_attempt_at = now() WHERE id = ?").param(id).update();
+        assertThat(coordinator.advance(id).status()).isEqualTo(OrderStatus.AWAITING_PAYMENT);
+        transport.verify();
+
+        String reordered = """
+                {"currency":"USD","items":[{"productId":8,"quantity":3,"unitPrice":1.25},
+                                          {"productId":7,"quantity":2,"unitPrice":9.1234}]}
+                """;
+        checkout(key, reordered).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.items.length()").value(2)).andExpect(jsonPath("$.subtotal").value(21.9968));
+        verifyNoInteractions(cart, catalog, inventory);
+    }
+
+    @Test
+    void overdueCheckoutExpiresOnlyAfterInventoryConfirmsThatNoHoldExists() throws Exception {
+        var key = UUID.randomUUID();
+        doThrow(new DependencyException("Inventory Service")).doReturn(Optional.empty()).when(inventory).lookup(any());
+        checkout(key, CONFIRMATION).andExpect(status().isAccepted());
+        db.sql("""
+                UPDATE orders SET created_at = now() - interval '11 minutes', next_attempt_at = now()
+                WHERE subject = ? AND checkout_key = ?
+                """).params(owner, key).update();
+        recovery.recover();
+        checkout(key, CONFIRMATION).andExpect(status().isConflict()).andExpect(jsonPath("$.status").value("EXPIRED"));
+        verify(inventory, times(2)).lookup(any());
+        verify(inventory, never()).reserve(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"currency\":\"USD\",\"items\":[]}",
+            "{\"currency\":\"USD\",\"items\":[null]}",
+            "{\"currency\":\"USD\",\"items\":[{\"productId\":7,\"quantity\":1.5,\"unitPrice\":9.1234}]}",
+            "{\"currency\":\"USD\",\"items\":[{\"productId\":7,\"quantity\":2,\"unitPrice\":9.12345}]}"})
+    void invalidConfirmationsAreRejectedBeforeAnyDependencyCall(String payload) throws Exception {
+        checkout(UUID.randomUUID(), payload).andExpect(status().isBadRequest());
+        verifyNoInteractions(cart, catalog, inventory);
     }
 
     private ResultActions checkout(UUID key, String body) throws Exception {
