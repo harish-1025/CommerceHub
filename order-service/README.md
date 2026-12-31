@@ -8,7 +8,7 @@ Use an access token issued to `commercehub-web-order-service` with `orders.self`
 
 | Method | Result |
 | --- | --- |
-| `POST /api/v1/orders/checkout` | Supply a UUID `Idempotency-Key` and the currency, product IDs, quantities and unit prices the shopper confirmed. A new confirmed hold returns 201, a matching replay returns 200. |
+| `POST /api/v1/orders/checkout` | Supply a UUID `Idempotency-Key` and the currency, product IDs, quantities and unit prices the shopper confirmed. A new confirmed hold returns 201, a matching replay returns 200. New checkouts accept INR and USD. A cart in another currency returns 422 before an order or stock hold is created. |
 | `GET /api/v1/orders/{id}` | Read the order, line snapshots and hold expiry. A missing order or one owned by another shopper returns 404. |
 | `GET /api/v1/orders?page=0&size=20` | Read this shopper's order summaries, newest first, up to 100 per page. |
 

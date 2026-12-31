@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.commercehub.order.client.CartClient;
 import com.commercehub.order.client.CatalogClient;
@@ -11,10 +12,12 @@ import com.commercehub.order.dto.CheckoutRequest;
 import com.commercehub.order.entity.OrderItem;
 import com.commercehub.order.entity.Shopper;
 import com.commercehub.order.exception.CheckoutConflict;
+import com.commercehub.order.exception.UnsupportedCheckoutCurrency;
 import org.springframework.stereotype.Service;
 
 @Service
 public class CheckoutPricing {
+    private static final Set<String> PAYABLE_CURRENCIES = Set.of("INR", "USD");
     private final CartClient carts;
     private final CatalogClient catalog;
 
@@ -27,6 +30,9 @@ public class CheckoutPricing {
         var cart = carts.snapshot(owner.subject());
         if (!currency.equals(cart.currency()) || cart.items().size() != confirmed.size()) {
             throw changed();
+        }
+        if (!PAYABLE_CURRENCIES.contains(cart.currency())) {
+            throw new UnsupportedCheckoutCurrency(currency);
         }
         var remaining = new HashMap<>(confirmed);
         var lines = new ArrayList<OrderItem>();

@@ -82,7 +82,6 @@ class GatewayIT extends AuthServerFixture {
             String cartToken;
             String orderToken;
             CheckoutGatewayChecks.SavedOrder savedOrder;
-            StorefrontLifecycles.CurrencyAttempt currencyAttempt;
             long productId;
             int catalogPort = availablePort();
             var catalogSettings = serviceSettings("catalog");
@@ -117,7 +116,7 @@ class GatewayIT extends AuthServerFixture {
                 verifyRegisteredHealth(http, "cart-service", "order-service", "payment-service");
                 var privateRecipient = EDGE + "/internal/v1/notification-recipients/" + java.util.UUID.randomUUID();
                 assertThat(shopper.json("GET", privateRecipient, null, customerToken).statusCode()).isEqualTo(404);
-                currencyAttempt = scenarios.tryCheckoutInAnUnsupportedCurrency();
+                scenarios.unsupportedCheckoutPreservesStockAndCart();
                 verifyInventoryAndRateLimit(http, inventory);
                 verifyCors(http);
                 for (String path : new String[]{"/internal/v1/reservations", "/eureka/apps", "/actuator/gateway/routes"}) {
@@ -146,7 +145,6 @@ class GatewayIT extends AuthServerFixture {
             var signup = JSON.writeValueAsString(Map.of("email", "redis-outage@example.org", "password", PASSWORD));
             body(shopper.json("POST", EDGE + "/api/v1/auth/accounts", signup, null), 201);
             notifications.restartAndVerify(notificationEnv, savedOrder.notifications());
-            currencyAttempt.verifyRejectedBeforeReservation();
         }
     }
 

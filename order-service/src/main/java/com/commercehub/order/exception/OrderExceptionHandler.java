@@ -13,6 +13,11 @@ public class OrderExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, error.getMessage());
     }
 
+    @ExceptionHandler(UnsupportedCheckoutCurrency.class)
+    ProblemDetail unsupportedCurrency(UnsupportedCheckoutCurrency error) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, error.getMessage());
+    }
+
     @ExceptionHandler(DependencyException.class)
     ProblemDetail unavailable(DependencyException error) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, error.getMessage());

@@ -117,6 +117,19 @@ class CheckoutContractTests {
         return db.sql("SELECT event_type FROM order_outbox WHERE order_id=?").param(orderId).query(String.class).list();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"INR", "USD"})
+    void supportedCurrencyPreservesTheConfirmedTotalAndReservesStock(String currency) throws Exception {
+        BigDecimal price = new BigDecimal("12.50");
+        when(cart.snapshot(owner)).thenReturn(new CartClient.Snapshot(List.of(new CartClient.Line(7, "BOOK", 2, price)), currency));
+        when(catalog.publishedProduct(7)).thenReturn(new CatalogClient.Product(7L, "BOOK", "Field Guide", price, currency, "PUBLISHED"));
+        String confirmation = CONFIRMATION.replace("USD", currency).replace("9.1234", "12.50");
+        checkout(UUID.randomUUID(), confirmation).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.currency").value(currency)).andExpect(jsonPath("$.subtotal").value(25))
+                .andExpect(jsonPath("$.status").value("AWAITING_PAYMENT"));
+        verify(inventory).reserve(any());
+    }
+
     @Test
     void replayUsesTheSavedSnapshotEvenIfTheCartAndCatalogAreUnavailable() throws Exception {
         var key = UUID.randomUUID();
