@@ -63,6 +63,8 @@ class GatewayIT extends AuthServerFixture {
             awaitStatus(http, "/actuator/health", 200, gateway);
             String customerToken;
             String cartToken;
+            String orderToken;
+            CheckoutGatewayChecks.SavedOrder savedOrder;
             long productId;
             int catalogPort = availablePort();
             var catalogSettings = serviceSettings("catalog");
@@ -84,9 +86,9 @@ class GatewayIT extends AuthServerFixture {
                 awaitReadStatus(http, EDGE + "/api/v1/cart", cartToken, 200, cart);
                 verifyCart(productId, customerToken, cartToken, cart);
                 var checkout = new CheckoutGatewayChecks(EDGE, productId);
-                String orderToken = checkout.token(shopper, "gateway-shopper@example.org", "orders.self");
+                orderToken = checkout.token(shopper, "gateway-shopper@example.org", "orders.self");
                 awaitReadStatus(http, EDGE + "/api/v1/orders", orderToken, 200, order);
-                checkout.exercise(shopper, orderToken, cartToken);
+                savedOrder = checkout.exercise(shopper, orderToken, cartToken);
                 verifyInventoryAndRateLimit(http, inventory);
                 verifyCors(http);
                 for (String path : new String[]{"/internal/v1/reservations", "/eureka/apps", "/actuator/gateway/routes"}) {
@@ -94,6 +96,7 @@ class GatewayIT extends AuthServerFixture {
                 }
             }
             awaitStatus(http, "/api/v1/products", 503, gateway);
+            savedOrder.verifyAfterOutage(shopper, orderToken);
             String cartUrl = EDGE + "/api/v1/cart";
             String itemUrl = cartUrl + "/items/" + productId;
             assertThat(shopper.json("PUT", itemUrl, "{\"quantity\":1}", cartToken).statusCode()).isEqualTo(503);
