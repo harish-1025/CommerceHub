@@ -266,6 +266,38 @@ class CheckoutContractTests {
         verifyNoInteractions(cart, catalog, inventory);
     }
 
+    @Test
+    void paymentLookupAndSettlementRequireTheMachineIdentityAndTheOrderOwner() throws Exception {
+        UUID key = UUID.randomUUID();
+        checkout(key, CONFIRMATION).andExpect(status().isCreated());
+        var shopper = new Shopper("https://issuer.example", owner);
+        var order = orders.byKey(shopper, key).orElseThrow();
+        String path = "/internal/v1/payment-orders/" + order.id();
+        var scope = new SimpleGrantedAuthority("SCOPE_orders.settle");
+        var machine = jwt().jwt(token -> token.issuer(shopper.issuer()).subject("commercehub-payment-order")).authorities(scope);
+        var customer = jwt().jwt(token -> token.issuer(shopper.issuer()).subject(owner)).authorities(scope);
+        String body = """
+                {"signal":"CAPTURED","amount":18.2468,"currency":"USD"}
+                """;
+        api.perform(get(path).param("accountId", owner)).andExpect(status().isUnauthorized());
+        api.perform(get(path).param("accountId", owner).with(customer)).andExpect(status().isForbidden());
+        api.perform(put(path).param("accountId", owner).with(customer).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+
+        String other = UUID.randomUUID().toString();
+        api.perform(get(path).param("accountId", other).with(machine)).andExpect(status().isNotFound());
+        api.perform(put(path).param("accountId", other).with(machine).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound());
+        api.perform(get(path).param("accountId", owner).with(machine)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(order.id().toString())).andExpect(jsonPath("$.currency").value("USD"))
+                .andExpect(jsonPath("$.status").value("AWAITING_PAYMENT"));
+        api.perform(put(path).param("accountId", owner).with(machine).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("18.2468", "10"))).andExpect(status().isConflict());
+        assertThat(orders.get(order.id()).status()).isEqualTo(OrderStatus.AWAITING_PAYMENT);
+        verify(inventory, never()).settle(any(), anyBoolean());
+        assertThat(events(order.id())).isEmpty();
+    }
+
     private ResultActions checkout(UUID key, String body) throws Exception {
         return api.perform(post(ORDERS + "/checkout").header("Idempotency-Key", key)
                 .with(jwt().jwt(token -> token.issuer("https://issuer.example").subject(owner))

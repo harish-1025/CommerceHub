@@ -105,7 +105,17 @@ class GatewayIT extends AuthServerFixture {
                 var checkout = new CheckoutGatewayChecks(EDGE, productId);
                 orderToken = checkout.token(shopper, "gateway-shopper@example.org", "orders.self");
                 awaitReadStatus(http, EDGE + "/api/v1/orders", orderToken, 200, order);
-                savedOrder = checkout.exercise(shopper, orderToken, cartToken, provider);
+                var docker = KAFKA.getDockerClient();
+                docker.pauseContainerCmd(KAFKA.getContainerId()).exec();
+                try {
+                    savedOrder = checkout.exercise(shopper, orderToken, cartToken, provider);
+                    notifications.verifyQueuedWhileOffline();
+                } finally {
+                    docker.unpauseContainerCmd(KAFKA.getContainerId()).exec();
+                }
+                verifyRegisteredHealth(http, "cart-service", "order-service", "payment-service");
+                var privateRecipient = EDGE + "/internal/v1/notification-recipients/" + java.util.UUID.randomUUID();
+                assertThat(shopper.json("GET", privateRecipient, null, customerToken).statusCode()).isEqualTo(404);
                 verifyInventoryAndRateLimit(http, inventory);
                 verifyCors(http);
                 for (String path : new String[]{"/internal/v1/reservations", "/eureka/apps", "/actuator/gateway/routes"}) {
@@ -278,6 +288,19 @@ class GatewayIT extends AuthServerFixture {
 
     private static String registryUrl() {
         return "http://registry:gateway-test-registry@" + REGISTRY.getHost() + ":" + REGISTRY.getMappedPort(8761) + "/eureka/";
+    }
+
+    private void verifyRegisteredHealth(HttpClient http, String... services) throws Exception {
+        String registry = "http://" + REGISTRY.getHost() + ":" + REGISTRY.getMappedPort(8761) + "/eureka/apps/";
+        for (String service : services) {
+            var entry = HttpRequest.newBuilder(URI.create(registry + service)).timeout(Duration.ofSeconds(8))
+                    .header("Authorization", basic("registry", "gateway-test-registry")).header("Accept", "application/json").GET().build();
+            var application = body(http.send(entry, HttpResponse.BodyHandlers.ofString()), 200);
+            String url = application.at("/application/instance/0/healthCheckUrl").asString();
+            var health = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(8)).GET().build();
+            assertThat(body(http.send(health, HttpResponse.BodyHandlers.ofString()), 200).required("status").asString())
+                    .as("%s health", service).isEqualTo("UP");
+        }
     }
 
     private Map<String, String> gatewaySettings() {

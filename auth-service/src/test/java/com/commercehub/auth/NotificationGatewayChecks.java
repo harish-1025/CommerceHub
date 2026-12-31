@@ -48,12 +48,19 @@ final class NotificationGatewayChecks {
             await("notification-service startup", () -> {
                 service.checkRunning();
                 try {
-                    return http.json("GET", "http://127.0.0.1:" + port + "/actuator/health", null, null).statusCode() == 200;
+                    var health = http.json("GET", "http://127.0.0.1:" + port + "/actuator/health", null, null);
+                    return health.statusCode() == 200 && "UP".equals(body(health, 200).required("status").asString());
                 } catch (ConnectException starting) {
                     return false;
                 }
             });
         }
+    }
+
+    void verifyQueuedWhileOffline() throws Exception {
+        assertThat(sql("orders", "SELECT event_type FROM order_outbox WHERE published_at IS NULL ORDER BY event_type").lines().toList())
+                .containsExactly("OrderConfirmed", "OrderRefunded");
+        assertThat(sql("notifications", "SELECT count(*) FROM notifications")).isEqualTo("0");
     }
 
     void restartAndVerify(Map<String, String> env, Expected expected) throws Exception {
