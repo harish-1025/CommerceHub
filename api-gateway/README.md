@@ -9,6 +9,8 @@ The storefront calls one address, `http://localhost:8080`. Spring Cloud Gateway 
 | Product | Create category, create/read/update/publish seller product | Product access token |
 | Inventory | GET /api/v1/inventory/availability/{sku} | Public |
 | Inventory | Stock setup, adjustment, movement history | Inventory access token |
+| Payment | Start or read payment for an owned order | Payment access token with payments.self |
+| Razorpay | POST /webhooks/v1/razorpay | Payment Service verifies the provider signature |
 | Order | Checkout, order history and order detail | Order access token with orders.self |
 | Cart | Read cart, set item quantity, remove item, clear cart | Cart access token with cart.self |
 | User | Create profile, self profile, addresses, seller profile, staff user operations | User access token |
@@ -17,7 +19,7 @@ Sign in and refresh directly at the canonical Auth issuer. Storefront bearer req
 
 ## Start locally
 
-1. Start the [discovery server](../discovery-server/README.md) and Auth, User, Product, Inventory, Cart and Order. Set DISCOVERY_ENABLED=true on each backend and use the same authenticated EUREKA_SERVICE_URL in their terminals.
+1. Start the [discovery server](../discovery-server/README.md) and Auth, User, Product, Inventory, Cart, Order and Payment. Set DISCOVERY_ENABLED=true on each backend and use the same authenticated EUREKA_SERVICE_URL in their terminals.
 2. Run `docker compose --profile gateway up -d gateway-redis` from the repository root. Redis is bound to loopback for local development.
 3. In the gateway terminal set EUREKA_SERVICE_URL to the registry URL including its credentials and trailing /eureka/. Set OIDC_ISSUER_URI to the exact Auth issuer used by the APIs. Run the gateway with Java 21.
 
@@ -37,7 +39,7 @@ Browse GET /api/v1/products through port 8080. Obtain a user-service access toke
 | GATEWAY_PORT | 8080 | Storefront HTTP port |
 | GATEWAY_ALLOWED_ORIGINS | http://localhost:3000 | Comma-separated browser origins for the storefront APIs |
 | OIDC_ISSUER_URI | http://localhost:9000 | Trusted issuer for signature, time and issuer validation |
-| OIDC_AUDIENCE / PRODUCT_OIDC_AUDIENCE / INVENTORY_OIDC_AUDIENCE / CART_OIDC_AUDIENCE / ORDER_OIDC_AUDIENCE | user-service / product-service / inventory-service / cart-service / order-service | Required audience per protected destination |
+| OIDC_AUDIENCE / PRODUCT_OIDC_AUDIENCE / INVENTORY_OIDC_AUDIENCE / CART_OIDC_AUDIENCE / ORDER_OIDC_AUDIENCE / PAYMENT_OIDC_AUDIENCE | user-service / product-service / inventory-service / cart-service / order-service / payment-service | Required audience per protected destination |
 | GATEWAY_REDIS_HOST / GATEWAY_REDIS_PORT | 127.0.0.1 / 6379 | Redis for shared rate-limit buckets |
 | GATEWAY_REQUESTS_PER_SECOND / GATEWAY_BURST_CAPACITY | 20 / 40 | Refill per second and bucket capacity per route and client |
 
@@ -51,7 +53,7 @@ From the repository root with Java 21 and Docker:
 
 ```powershell
 .\api-gateway\mvnw.cmd -f api-gateway\pom.xml verify
-foreach ($module in @('discovery-server', 'User-Service', 'product-service', 'inventory-service', 'cart-service', 'order-service')) {
+foreach ($module in @('discovery-server', 'User-Service', 'product-service', 'inventory-service', 'cart-service', 'order-service', 'payment-service')) {
     & ".\$module\mvnw.cmd" -f "$module/pom.xml" -DskipTests package
     if ($LASTEXITCODE -ne 0) { throw "Could not package $module" }
 }

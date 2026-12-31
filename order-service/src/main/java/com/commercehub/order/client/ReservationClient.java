@@ -58,6 +58,19 @@ public class ReservationClient {
         }
     }
 
+    public Receipt settle(Order order, boolean captured) {
+        String command = captured ? "commit" : "release";
+        try {
+            var receipt = http.put().uri("/internal/v1/reservations/{id}/{command}", order.id(), command)
+                    .headers(h -> h.setBearerAuth(credentials.token("inventory-writer"))).retrieve().body(Receipt.class);
+            return checked(order, receipt);
+        } catch (HttpClientErrorException.Conflict conflict) {
+            return lookup(order).orElseThrow(() -> new DependencyException("Inventory Service"));
+        } catch (RestClientException | IllegalStateException error) {
+            throw new DependencyException("Inventory Service", error);
+        }
+    }
+
     private Receipt checked(Order order, Receipt receipt) {
         var expected = order.items().stream().collect(Collectors.toMap(OrderItem::sku, OrderItem::quantity));
         if (receipt == null || !order.id().equals(receipt.id()) || !order.id().toString().equals(receipt.orderReference())

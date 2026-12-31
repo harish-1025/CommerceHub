@@ -14,15 +14,15 @@ class AccountRoleTest {
     @EnumSource(AccountRole.class)
     void grantsOnlyTheDocumentedHumanScopes(AccountRole role) {
         Set<String> granted = switch (role) {
-            case CUSTOMER -> Set.of("users.self", "cart.self", "orders.self");
-            case SELLER -> Set.of("users.self", "cart.self", "orders.self", "seller.profile", "catalog.write");
-            case STAFF -> Set.of("users.self", "cart.self", "orders.self", "users.admin", "catalog.categories.write", "inventory.adjust");
+            case CUSTOMER -> Set.of("users.self", "cart.self", "orders.self", "payments.self");
+            case SELLER -> Set.of("users.self", "cart.self", "orders.self", "payments.self", "seller.profile", "catalog.write");
+            case STAFF -> Set.of("users.self", "cart.self", "orders.self", "payments.self", "users.admin", "catalog.categories.write", "inventory.adjust");
         };
         assertThat(role.permits(granted)).isTrue();
-        for (String scope : Set.of("users.self", "cart.self", "orders.self", "seller.profile", "users.admin", "catalog.write",
+        for (String scope : Set.of("users.self", "cart.self", "orders.self", "payments.self", "seller.profile", "users.admin", "catalog.write",
                 "catalog.categories.write", "inventory.adjust", "inventory.reserve")) {
             assertThat(role.permits(Set.of(scope))).as("%s requests %s", role, scope).isEqualTo(granted.contains(scope));
         }
-        assertThat(role.permits(Set.of("users.self", "cart.self", "orders.self", "unknown.scope"))).isFalse();
+        assertThat(role.permits(Set.of("users.self", "cart.self", "orders.self", "payments.self", "unknown.scope"))).isFalse();
     }
 }

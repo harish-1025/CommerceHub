@@ -19,6 +19,10 @@ public class OrderSecurityConfig {
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(routes -> routes
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                        .requestMatchers("/internal/v1/payment-orders/**").access((auth, request) ->
+                                new AuthorizationDecision(auth.get() instanceof JwtAuthenticationToken token
+                                        && "commercehub-payment-order".equals(token.getToken().getSubject())
+                                        && token.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("SCOPE_orders.settle"))))
                         .requestMatchers("/api/v1/orders", "/api/v1/orders/**").access((auth, request) ->
                                 new AuthorizationDecision(auth.get() instanceof JwtAuthenticationToken token
                                         && token.getToken().getIssuer() != null

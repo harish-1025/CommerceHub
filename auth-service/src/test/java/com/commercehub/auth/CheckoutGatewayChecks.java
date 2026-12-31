@@ -29,7 +29,7 @@ final class CheckoutGatewayChecks {
                 .required("access_token").asString();
     }
 
-    SavedOrder exercise(OAuthTestClient shopper, String orderToken, String cartToken) throws Exception {
+    SavedOrder exercise(OAuthTestClient shopper, String orderToken, String cartToken, RazorpayGatewayChecks payments) throws Exception {
         assertThat(shopper.json("GET", orders, null, cartToken).statusCode()).isEqualTo(401);
         assertThat(shopper.json("GET", orders, null, null).statusCode()).isEqualTo(401);
         String identityOnly = token(shopper, "gateway-shopper@example.org", "openid");
@@ -69,6 +69,16 @@ final class CheckoutGatewayChecks {
                     .doesNotHaveDuplicates();
             assertThat(List.of(firstOrder.required("status").asString(), secondOrder.required("status").asString()))
                     .containsExactlyInAnyOrder("AWAITING_PAYMENT", "STOCK_REJECTED");
+            boolean firstWon = firstOrder.required("status").asString().equals("AWAITING_PAYMENT");
+            var winner = firstWon ? first : second;
+            var won = firstWon ? firstOrder : secondOrder;
+            String email = firstWon ? "last-stock-a@example.org" : "last-stock-b@example.org";
+            payments.cancelThenReportLateCapture(winner.http(), email, winner.token(), won.required("id").asString());
+            assertThat(available(shopper)).as("refunded stock can be sold again").isEqualTo(4);
+
+            var replacement = terminal(winner, submit(winner, UUID.randomUUID().toString(), 4, 21));
+            assertThat(replacement.required("status").asString()).isEqualTo("AWAITING_PAYMENT");
+            payments.pay(winner.http(), email, winner.token(), replacement.required("id").asString());
         }
         assertThat(available(shopper)).isZero();
         return new SavedOrder(orders, key, confirmation(3, 21), placed);

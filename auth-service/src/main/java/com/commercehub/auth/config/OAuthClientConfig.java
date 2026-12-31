@@ -60,6 +60,13 @@ public class OAuthClientConfig {
                     .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
                     .scope("cart.checkout.read").build());
         }
+        if (secrets.paymentWeb() != null) {
+            clients.add(webClient(ServiceAudience.PAYMENT, passwords.encode(secrets.paymentWeb()), redirectUri));
+        }
+        if (secrets.paymentOrder() != null) {
+            clients.add(baseClient(ServiceAudience.PAYMENT_ORDER, passwords.encode(secrets.paymentOrder()))
+                    .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS).scope("orders.settle").build());
+        }
         return new InMemoryRegisteredClientRepository(clients);
     }
 
