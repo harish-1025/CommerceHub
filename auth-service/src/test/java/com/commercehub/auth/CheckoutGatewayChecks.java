@@ -72,8 +72,13 @@ final class CheckoutGatewayChecks {
             boolean firstWon = firstOrder.required("status").asString().equals("AWAITING_PAYMENT");
             var winner = firstWon ? first : second;
             var won = firstWon ? firstOrder : secondOrder;
-            payments.pay(winner.http(), firstWon ? "last-stock-a@example.org" : "last-stock-b@example.org",
-                    winner.token(), won.required("id").asString());
+            String email = firstWon ? "last-stock-a@example.org" : "last-stock-b@example.org";
+            payments.cancelThenReportLateCapture(winner.http(), email, winner.token(), won.required("id").asString());
+            assertThat(available(shopper)).as("refunded stock can be sold again").isEqualTo(4);
+
+            var replacement = terminal(winner, submit(winner, UUID.randomUUID().toString(), 4, 21));
+            assertThat(replacement.required("status").asString()).isEqualTo("AWAITING_PAYMENT");
+            payments.pay(winner.http(), email, winner.token(), replacement.required("id").asString());
         }
         assertThat(available(shopper)).isZero();
         return new SavedOrder(orders, key, confirmation(3, 21), placed);

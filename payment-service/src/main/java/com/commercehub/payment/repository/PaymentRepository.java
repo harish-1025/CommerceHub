@@ -42,7 +42,9 @@ public class PaymentRepository {
 
     public boolean claim(UUID id, UUID token) {
         return db.sql("""
-                UPDATE payments SET lease=?, paid_notice=false, lease_until=now()+interval '45 seconds'
+                UPDATE payments SET lease=?, lease_until=now()+interval '45 seconds',
+                    state=CASE WHEN paid_notice AND state IN ('UNPAID','CLOSED') THEN 'OPEN' ELSE state END,
+                    paid_notice=false
                 WHERE order_id=? AND next_run<=now() AND (lease_until IS NULL OR lease_until<=now())
                 """).params(token, id).update() == 1;
     }
