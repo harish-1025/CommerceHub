@@ -1,6 +1,7 @@
 package com.commercehub.cart;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -129,6 +130,22 @@ class CartContractTests {
             api.perform(delete(CART).with(other)).andExpect(status().isNoContent());
         }
         api.perform(get(CART).with(owner)).andExpect(jsonPath("$.items[0].productId").value(7));
+    }
+
+    @Test
+    void checkoutSnapshotRequiresTheOrderReaderAndItsDedicatedScope() throws Exception {
+        String account = UUID.randomUUID().toString();
+        String snapshot = "/internal/v1/checkout-carts/" + account;
+        services.product(43, "USD", "12.50");
+        set(shopper(account), 43, 2).andExpect(status().isOk());
+        api.perform(get(snapshot).with(shopper(account))).andExpect(status().isForbidden());
+        api.perform(get(snapshot).with(shopper("commercehub-order-cart"))).andExpect(status().isForbidden());
+
+        var reader = jwt().jwt(token -> token.issuer("https://issuer.example").subject("commercehub-order-cart"))
+                .authorities(new SimpleGrantedAuthority("SCOPE_cart.checkout.read"));
+        api.perform(get(snapshot).with(reader)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].productId").value(43)).andExpect(jsonPath("$.subtotal").value(25.0));
+        api.perform(get(CART).with(reader)).andExpect(status().isForbidden());
     }
 
     @Test
