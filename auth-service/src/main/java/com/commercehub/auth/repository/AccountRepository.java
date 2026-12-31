@@ -38,6 +38,10 @@ public class AccountRepository {
                 .optional();
     }
 
+    public Optional<String> notificationEmail(UUID id) {
+        return jdbc.sql("SELECT email FROM accounts WHERE id=?").param(id).query(String.class).optional();
+    }
+
     public Optional<AccountRole> findRole(UUID id) {
         return jdbc.sql("SELECT role FROM accounts WHERE id = :id")
                 .param("id", id)

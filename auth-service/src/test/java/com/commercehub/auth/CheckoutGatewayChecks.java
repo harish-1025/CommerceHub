@@ -59,6 +59,7 @@ final class CheckoutGatewayChecks {
         var first = newBuyer("last-stock-a");
         var second = newBuyer("last-stock-b");
         assertThat(first.http().json("GET", orders + "/" + id, null, first.token()).statusCode()).isEqualTo(404);
+        NotificationGatewayChecks.Expected expected;
         try (var workers = Executors.newFixedThreadPool(2)) {
             // Each shopper is entitled to an independent checkout even when the same key is supplied.
             var a = workers.submit(() -> terminal(first, submit(first, key, 4, 21)));
@@ -78,13 +79,16 @@ final class CheckoutGatewayChecks {
 
             var replacement = terminal(winner, submit(winner, UUID.randomUUID().toString(), 4, 21));
             assertThat(replacement.required("status").asString()).isEqualTo("AWAITING_PAYMENT");
-            payments.pay(winner.http(), email, winner.token(), replacement.required("id").asString());
+            String confirmed = replacement.required("id").asString();
+            payments.pay(winner.http(), email, winner.token(), confirmed);
+            expected = new NotificationGatewayChecks.Expected(email, confirmed, won.required("id").asString());
         }
         assertThat(available(shopper)).isZero();
-        return new SavedOrder(orders, key, confirmation(3, 21), placed);
+        return new SavedOrder(orders, key, confirmation(3, 21), placed, expected);
     }
 
-    record SavedOrder(String ordersUrl, String key, String confirmation, JsonNode snapshot) {
+    record SavedOrder(String ordersUrl, String key, String confirmation, JsonNode snapshot,
+                      NotificationGatewayChecks.Expected notifications) {
         void verifyAfterOutage(OAuthTestClient shopper, String token) throws Exception {
             var id = snapshot.required("id").asString();
             assertThat(body(shopper.json("GET", ordersUrl + "/" + id, null, token), 200)).isEqualTo(snapshot);

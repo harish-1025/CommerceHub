@@ -29,6 +29,7 @@ auth:
     user: ${AUTH_USER_CLIENT_SECRET:}
     product: ${AUTH_PRODUCT_CLIENT_SECRET:}
     inventory: ${AUTH_INVENTORY_CLIENT_SECRET:}
+    notification-recipient: ${NOTIFICATION_AUTH_CLIENT_SECRET:}
     payment-web: ${AUTH_PAYMENT_WEB_CLIENT_SECRET:}
     payment-order: ${PAYMENT_ORDER_CLIENT_SECRET:}
     order-web: ${AUTH_ORDER_WEB_CLIENT_SECRET:}

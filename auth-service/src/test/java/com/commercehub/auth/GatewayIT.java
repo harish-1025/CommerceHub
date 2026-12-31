@@ -39,6 +39,13 @@ class GatewayIT extends AuthServerFixture {
     @Container
     static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
 
+    @Container
+    static final org.testcontainers.kafka.KafkaContainer KAFKA =
+            new org.testcontainers.kafka.KafkaContainer("apache/kafka:3.9.1").withEnv("KAFKA_HEAP_OPTS", "-Xms128m -Xmx256m");
+
+    @Container
+    static final GenericContainer<?> MAILPIT = new GenericContainer<>("axllent/mailpit:v1.24.1").withExposedPorts(1025, 8025);
+
     private static final int GATEWAY_PORT = availablePort();
     private static final String EDGE = "http://127.0.0.1:" + GATEWAY_PORT;
     @Autowired
@@ -55,6 +62,14 @@ class GatewayIT extends AuthServerFixture {
 
     @Test
     void storefrontUsesDiscoveredServicesAndOnlyForwardsAuthorizedRequests() throws Exception {
+        var notifications = new NotificationGatewayChecks(KAFKA.getBootstrapServers(), MAILPIT, DATABASE);
+        var notificationEnv = serviceSettings("notifications");
+        notificationEnv.put("NOTIFICATION_AUTH_CLIENT_SECRET", NOTIFICATION_SECRET);
+        notificationEnv.put("KAFKA_BOOTSTRAP_SERVERS", KAFKA.getBootstrapServers());
+        notificationEnv.put("SMTP_HOST", MAILPIT.getHost());
+        notificationEnv.put("SMTP_PORT", MAILPIT.getMappedPort(1025).toString());
+        notificationEnv.put("DISCOVERY_ENABLED", "false");
+        notifications.startThenStop(notificationEnv);
         try (var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
              var gateway = GatewayProcess.start("api-gateway", gatewaySettings());
              var order = GatewayProcess.start("order-service", orderSettings());
@@ -118,6 +133,7 @@ class GatewayIT extends AuthServerFixture {
             REDIS.stop();
             var signup = JSON.writeValueAsString(Map.of("email", "redis-outage@example.org", "password", PASSWORD));
             body(shopper.json("POST", EDGE + "/api/v1/auth/accounts", signup, null), 201);
+            notifications.restartAndVerify(notificationEnv, savedOrder.notifications());
         }
     }
 
@@ -288,6 +304,7 @@ class GatewayIT extends AuthServerFixture {
 
     private Map<String, String> orderSettings() throws Exception {
         var env = serviceSettings("orders");
+        env.put("KAFKA_BOOTSTRAP_SERVERS", KAFKA.getBootstrapServers());
         env.put("ORDER_CART_CLIENT_SECRET", CART_READER_SECRET);
         env.put("AUTH_ORDER_CLIENT_SECRET", ORDER_SECRET);
         env.put("SPRING_CLOUD_LOADBALANCER_CACHE_ENABLED", "false");

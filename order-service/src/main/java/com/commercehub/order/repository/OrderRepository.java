@@ -106,11 +106,18 @@ public class OrderRepository {
     }
 
     public void storePaymentOutcome(UUID id, OrderStatus outcome) {
+        // Only an accepted state transition produces an event. Both inserts commit together.
         db.sql("""
+                WITH changed AS (
                 INSERT INTO order_payment_outcomes (order_id, outcome) VALUES (?, ?)
                 ON CONFLICT (order_id) DO UPDATE SET outcome = EXCLUDED.outcome
                 WHERE (order_payment_outcomes.outcome = 'PAYMENT_CANCELLED' AND EXCLUDED.outcome = 'REFUND_PENDING')
                    OR (order_payment_outcomes.outcome = 'REFUND_PENDING' AND EXCLUDED.outcome = 'REFUNDED')
+                RETURNING order_id, outcome
+                )
+                INSERT INTO order_outbox (order_id, event_type)
+                SELECT order_id, CASE outcome WHEN 'CONFIRMED' THEN 'OrderConfirmed' ELSE 'OrderRefunded' END
+                  FROM changed WHERE outcome IN ('CONFIRMED','REFUNDED')
                 """).params(id, outcome.name()).update();
     }
 
