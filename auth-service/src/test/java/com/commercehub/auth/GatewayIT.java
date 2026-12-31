@@ -127,6 +127,7 @@ class GatewayIT extends AuthServerFixture {
         var same = body(shopper.json("PUT", item, "{\"quantity\":2}", token), 200);
         assertThat(same.required("subtotal").decimalValue()).isEqualByComparingTo("42");
         assertThat(same.at("/items/0/name").asString()).isEqualTo("Trail Guide");
+        verifyRejectedCartUpdates(url, item, token);
         var changed = body(shopper.json("PUT", item, "{\"quantity\":3}", token), 200);
         assertThat(changed.at("/items/0/quantity").asInt()).isEqualTo(3);
         assertThat(shopper.json("PUT", item, "{\"quantity\":8}", token).statusCode()).isEqualTo(409);
@@ -140,6 +141,19 @@ class GatewayIT extends AuthServerFixture {
         String otherToken = tokens.required("access_token").asString();
         assertThat(body(other.json("GET", url, null, otherToken), 200).required("items").size()).isZero();
         assertThat(other.json("DELETE", url, null, otherToken).statusCode()).isEqualTo(204);
+    }
+
+    private void verifyRejectedCartUpdates(String cart, String item, String token) throws Exception {
+        for (String payload : new String[]{"{\"quantity\":0}", "{\"quantity\":1.5}", "{}"}) {
+            assertThat(shopper.json("PUT", item, payload, token).statusCode())
+                    .as("quantity validation for %s", payload).isEqualTo(400);
+        }
+        assertThat(shopper.json("PUT", cart + "/items/0", "{\"quantity\":1}", token).statusCode())
+                .as("positive product ID required").isEqualTo(400);
+        var saved = body(shopper.json("GET", cart, null, token), 200);
+        assertThat(saved.required("items").size()).isEqualTo(1);
+        assertThat(saved.at("/items/0/quantity").asInt()).isEqualTo(2);
+        assertThat(saved.required("subtotal").decimalValue()).isEqualByComparingTo("42");
     }
 
     private String verifyCustomerFlow(HttpClient http, GatewayProcess user) throws Exception {
