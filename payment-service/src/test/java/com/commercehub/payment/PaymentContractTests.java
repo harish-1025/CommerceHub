@@ -11,6 +11,7 @@ import com.commercehub.payment.client.OrderClient;
 import com.commercehub.payment.entity.*;
 import com.commercehub.payment.exception.PaymentUnavailable;
 import com.commercehub.payment.gateway.PaymentGateway;
+import com.commercehub.payment.repository.PaymentRepository;
 import com.commercehub.payment.service.PaymentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,7 @@ class PaymentContractTests {
     @Autowired MockMvc api;
     @Autowired JdbcClient db;
     @Autowired PaymentService service;
+    @Autowired PaymentRepository payments;
     @MockitoBean PaymentGateway gateway;
     @MockitoBean OrderClient orders;
     final UUID id = UUID.randomUUID();
@@ -129,6 +131,31 @@ class PaymentContractTests {
         advance();
         api.perform(get(path).with(shopper(owner))).andExpect(jsonPath("$.state").value("CLOSED"));
         verify(orders).quote(id, owner);
+    }
+
+    @Test
+    void expiredWorkerLeasePreservesLatePaidNoticeAndFencesOffTheOldWorker() throws Exception {
+        api.perform(post(path).with(shopper(owner))).andExpect(status().isOk());
+        doAnswer(call -> call.<Payment>getArgument(0).link(PaymentState.UNPAID, link, null, null))
+                .when(gateway).reconcileLink(any());
+        advance();
+        Payment unpaid = payments.get(id);
+        assertThat(unpaid.state()).isEqualTo(PaymentState.UNPAID);
+
+        UUID oldLease = UUID.randomUUID();
+        db.sql("UPDATE payments SET next_run=now() WHERE order_id=?").param(id).update();
+        assertThat(payments.claim(id, oldLease)).isTrue();
+        payments.notifyLink("late-" + id, id, link, true);
+        assertThat(payments.claim(id, UUID.randomUUID())).isFalse();
+        db.sql("UPDATE payments SET lease_until=now()-interval '1 second' WHERE order_id=?").param(id).update();
+
+        doAnswer(call -> call.<Payment>getArgument(0).link(PaymentState.CAPTURED, link, null, charge))
+                .when(gateway).reconcileLink(any());
+        advance();
+        assertThat(payments.get(id).state()).isEqualTo(PaymentState.CAPTURED);
+        payments.save(unpaid.transition(PaymentState.CLOSED), oldLease, null);
+        assertThat(payments.get(id).state()).isEqualTo(PaymentState.CAPTURED);
+        verify(orders, never()).settle(any(), eq("UNPAID"));
     }
 
     private void advance() {
