@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: ${ORDER_DB_URL:jdbc:postgresql://localhost:5432/commercehub_order_db}
+    username: ${ORDER_DB_USER:commercehub_order}
+    password: ${ORDER_DB_PASSWORD:order_local}
+  sql:
+    init:
+      mode: always
+  jackson:
+    mapper:
+      allow-coercion-of-scalars: false
+    deserialization:
+      fail-on-unknown-properties: true
+      accept-float-as-int: false
+  security:
+    oauth2:
+      client:
+        provider:
+          commercehub:
+            token-uri: ${OIDC_ISSUER_URI}/oauth2/token
+        registration:
+          cart-reader:
+            provider: commercehub
+            authorization-grant-type: client_credentials
+            client-id: commercehub-order-cart
+            client-secret: ${ORDER_CART_CLIENT_SECRET}
+            scope: cart.checkout.read
+          inventory-writer:
+            provider: commercehub
+            authorization-grant-type: client_credentials
+            client-id: commercehub-order
+            client-secret: ${AUTH_ORDER_CLIENT_SECRET}
+            scope: inventory.reserve
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI}
+          audiences: ${ORDER_OIDC_AUDIENCE:order-service}
+
+server:
+  port: ${ORDER_PORT:8085}
+
+eureka:
+  client:
+    enabled: ${DISCOVERY_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_SERVICE_URL:http://127.0.0.1:8761/eureka/}
+    healthcheck:
+      enabled: true
+  instance:
+    instance-id: ${spring.application.name}:${spring.application.instance_id:${random.uuid}}
+    health-check-url-path: /actuator/health
+    status-page-url-path: /actuator/health
+
+order:
+  clients:
+    cart-url: ${CART_SERVICE_URL:http://localhost:8084}
+    product-url: ${PRODUCT_SERVICE_URL:http://localhost:8082}
+    inventory-url: ${INVENTORY_SERVICE_URL:http://localhost:8083}
+    connect-timeout: ${ORDER_CONNECT_TIMEOUT:1s}
+    read-timeout: ${ORDER_READ_TIMEOUT:2s}

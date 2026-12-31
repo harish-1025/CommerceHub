@@ -57,6 +57,7 @@ class GatewayIT extends AuthServerFixture {
     void storefrontUsesDiscoveredServicesAndOnlyForwardsAuthorizedRequests() throws Exception {
         try (var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
              var gateway = GatewayProcess.start("api-gateway", gatewaySettings());
+             var order = GatewayProcess.start("order-service", orderSettings());
              var cart = GatewayProcess.start("cart-service", serviceSettings("cart"));
              var user = GatewayProcess.start("User-Service", serviceSettings("users"))) {
             awaitStatus(http, "/actuator/health", 200, gateway);
@@ -82,6 +83,10 @@ class GatewayIT extends AuthServerFixture {
                 cartToken = cartToken("cart.self");
                 awaitReadStatus(http, EDGE + "/api/v1/cart", cartToken, 200, cart);
                 verifyCart(productId, customerToken, cartToken, cart);
+                var checkout = new CheckoutGatewayChecks(EDGE, productId);
+                String orderToken = checkout.token(shopper, "gateway-shopper@example.org", "orders.self");
+                awaitReadStatus(http, EDGE + "/api/v1/orders", orderToken, 200, order);
+                checkout.exercise(shopper, orderToken, cartToken);
                 verifyInventoryAndRateLimit(http, inventory);
                 verifyCors(http);
                 for (String path : new String[]{"/internal/v1/reservations", "/eureka/apps", "/actuator/gateway/routes"}) {
@@ -261,6 +266,14 @@ class GatewayIT extends AuthServerFixture {
         env.put("GATEWAY_REDIS_PORT", REDIS.getMappedPort(6379).toString());
         env.put("GATEWAY_REQUESTS_PER_SECOND", "1");
         env.put("GATEWAY_BURST_CAPACITY", "16");
+        env.put("SPRING_CLOUD_LOADBALANCER_CACHE_ENABLED", "false");
+        return env;
+    }
+
+    private Map<String, String> orderSettings() throws Exception {
+        var env = serviceSettings("orders");
+        env.put("ORDER_CART_CLIENT_SECRET", CART_READER_SECRET);
+        env.put("AUTH_ORDER_CLIENT_SECRET", ORDER_SECRET);
         env.put("SPRING_CLOUD_LOADBALANCER_CACHE_ENABLED", "false");
         return env;
     }

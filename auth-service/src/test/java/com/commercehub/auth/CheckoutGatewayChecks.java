@@ -1,0 +1,102 @@
+package com.commercehub.auth;
+
+import java.net.http.HttpResponse;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import tools.jackson.databind.JsonNode;
+import static com.commercehub.auth.AuthServerFixture.*;
+import static com.commercehub.auth.OAuthTestClient.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
+final class CheckoutGatewayChecks {
+    private final String edge;
+    private final String orders;
+    private final long productId;
+
+    CheckoutGatewayChecks(String edge, long productId) {
+        this.edge = edge;
+        this.orders = edge + "/api/v1/orders";
+        this.productId = productId;
+    }
+
+    String token(OAuthTestClient browser, String email, String scope) throws Exception {
+        return body(browser.signIn(email, "commercehub-web-order-service", ORDER_WEB_SECRET, scope), 200)
+                .required("access_token").asString();
+    }
+
+    void exercise(OAuthTestClient shopper, String orderToken, String cartToken) throws Exception {
+        assertThat(shopper.json("GET", orders, null, cartToken).statusCode()).isEqualTo(401);
+        assertThat(shopper.json("GET", orders, null, null).statusCode()).isEqualTo(401);
+        String identityOnly = token(shopper, "gateway-shopper@example.org", "openid");
+        assertThat(shopper.json("GET", orders, null, identityOnly).statusCode()).isEqualTo(403);
+        assertThat(shopper.json("GET", edge + "/internal/v1/checkout-carts/" + UUID.randomUUID(), null, orderToken)
+                .statusCode()).isEqualTo(404);
+        var buyer = new Buyer(shopper, orderToken);
+        String key = UUID.randomUUID().toString();
+        assertThat(shopper.json("POST", orders + "/checkout", confirmation(3, 21), orderToken).statusCode()).isEqualTo(400);
+        assertThat(submit(buyer, key, 3, 20).statusCode()).isEqualTo(409);
+        var placed = terminal(buyer, submit(buyer, key, 3, 21));
+        assertThat(placed.required("status").asString()).isEqualTo("AWAITING_PAYMENT");
+        assertThat(placed.required("subtotal").decimalValue()).isEqualByComparingTo("63");
+        String id = placed.required("id").asString();
+        assertThat(body(submit(buyer, key, 3, 21), 200).required("id").asString()).isEqualTo(id);
+        assertThat(submit(buyer, key, 2, 21).statusCode()).isEqualTo(409);
+        assertThat(body(shopper.json("GET", orders, null, orderToken), 200).size()).isEqualTo(1);
+        assertThat(available(shopper)).isEqualTo(4);
+
+        var first = newBuyer("last-stock-a");
+        var second = newBuyer("last-stock-b");
+        assertThat(first.http().json("GET", orders + "/" + id, null, first.token()).statusCode()).isEqualTo(404);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var a = workers.submit(() -> terminal(first, submit(first, UUID.randomUUID().toString(), 4, 21)));
+            var b = workers.submit(() -> terminal(second, submit(second, UUID.randomUUID().toString(), 4, 21)));
+            assertThat(List.of(a.get(40, TimeUnit.SECONDS).required("status").asString(),
+                    b.get(40, TimeUnit.SECONDS).required("status").asString()))
+                    .containsExactlyInAnyOrder("AWAITING_PAYMENT", "STOCK_REJECTED");
+        }
+        assertThat(available(shopper)).isZero();
+    }
+
+    private record Buyer(OAuthTestClient http, String token) {}
+
+    private Buyer newBuyer(String label) throws Exception {
+        var browser = new OAuthTestClient();
+        String email = label + "@example.org";
+        body(browser.register(email), 201);
+        String cart = body(browser.signIn(email, "commercehub-web-cart-service", CART_SECRET, "cart.self"), 200)
+                .required("access_token").asString();
+        body(browser.json("PUT", edge + "/api/v1/cart/items/" + productId, "{\"quantity\":4}", cart), 200);
+        return new Buyer(browser, token(browser, email, "orders.self"));
+    }
+
+    private int available(OAuthTestClient browser) throws Exception {
+        return body(browser.json("GET", edge + "/api/v1/inventory/availability/EDGE-GUIDE", null, null), 200)
+                .required("available").asInt();
+    }
+
+    private String confirmation(int quantity, int price) {
+        return JSON.writeValueAsString(Map.of("currency", "USD", "items",
+                List.of(Map.of("productId", productId, "quantity", quantity, "unitPrice", price))));
+    }
+
+    private HttpResponse<String> submit(Buyer buyer, String key, int quantity, int price) throws Exception {
+        return buyer.http().json("POST", orders + "/checkout", confirmation(quantity, price), buyer.token(),
+                Map.of("Idempotency-Key", key));
+    }
+
+    private JsonNode terminal(Buyer buyer, HttpResponse<String> response) throws Exception {
+        assertThat(response.statusCode()).as(response.body()).isIn(200, 201, 202, 409);
+        var order = JSON.readTree(response.body());
+        var deadline = Instant.now().plusSeconds(30);
+        while ("PENDING_RESERVATION".equals(order.required("status").asString()) && Instant.now().isBefore(deadline)) {
+            Thread.sleep(1000);
+            order = body(buyer.http().json("GET", orders + "/" + order.required("id").asString(), null, buyer.token()), 200);
+        }
+        return order;
+    }
+}

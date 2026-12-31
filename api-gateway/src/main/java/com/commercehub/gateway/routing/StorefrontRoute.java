@@ -31,6 +31,9 @@ public enum StorefrontRoute {
     SELLER_PRODUCT(PRODUCT, BEARER, GET, "/api/v1/seller/products/{id:[0-9]+}"),
     UPDATE_PRODUCT(PRODUCT, BEARER, PUT, "/api/v1/seller/products/{id:[0-9]+}", "/api/v1/seller/products/{id:[0-9]+}/publication"),
 
+    CHECKOUT(ORDER, BEARER, POST, "/api/v1/orders/checkout"),
+    READ_ORDERS(ORDER, BEARER, GET, "/api/v1/orders", "/api/v1/orders/{id:[0-9a-fA-F-]+}"),
+
     READ_CART(CART, BEARER, GET, "/api/v1/cart"),
     SET_CART_ITEM(CART, BEARER, PUT, "/api/v1/cart/items/{productId:[0-9]+}"),
     REMOVE_CART_DATA(CART, BEARER, DELETE, "/api/v1/cart", "/api/v1/cart/items/{productId:[0-9]+}"),
