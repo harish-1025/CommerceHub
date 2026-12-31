@@ -7,8 +7,10 @@ public enum ServiceAudience {
     USER("user-service", Set.of("users.self", "seller.profile", "users.admin")),
     PRODUCT("product-service", Set.of("catalog.write", "catalog.categories.write")),
     INVENTORY("inventory-service", Set.of("inventory.adjust")),
-    CART("cart-service", Set.of("cart.self"));
+    CART("cart-service", Set.of("cart.self")),
+    ORDER("order-service", Set.of("orders.self"));
 
+    public static final String CART_READER = "commercehub-order-cart";
     public static final String ORDER_CLIENT = "commercehub-order";
     public static final String RESERVATION_SCOPE = "inventory.reserve";
 
@@ -33,6 +35,9 @@ public enum ServiceAudience {
     }
 
     public static ServiceAudience forClient(String clientId) {
+        if (CART_READER.equals(clientId)) {
+            return CART;
+        }
         if (ORDER_CLIENT.equals(clientId)) {
             return INVENTORY;
         }

@@ -1,7 +1,7 @@
 package com.commercehub.gateway.routing;
 
 public enum Backend {
-    AUTH("auth-service"), USER("user-service"), PRODUCT("product-service"), INVENTORY("inventory-service"), CART("cart-service");
+    AUTH("auth-service"), USER("user-service"), PRODUCT("product-service"), INVENTORY("inventory-service"), CART("cart-service"), ORDER("order-service");
 
     private final String serviceId;
 

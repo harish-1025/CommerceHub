@@ -52,6 +52,14 @@ public class OAuthClientConfig {
         if (secrets.cart() != null) {
             clients.add(webClient(ServiceAudience.CART, passwords.encode(secrets.cart()), redirectUri));
         }
+        if (secrets.orderWeb() != null) {
+            clients.add(webClient(ServiceAudience.ORDER, passwords.encode(secrets.orderWeb()), redirectUri));
+        }
+        if (secrets.orderCart() != null) {
+            clients.add(baseClient(ServiceAudience.CART_READER, passwords.encode(secrets.orderCart()))
+                    .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                    .scope("cart.checkout.read").build());
+        }
         return new InMemoryRegisteredClientRepository(clients);
     }
 

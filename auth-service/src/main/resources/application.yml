@@ -29,6 +29,8 @@ auth:
     user: ${AUTH_USER_CLIENT_SECRET:}
     product: ${AUTH_PRODUCT_CLIENT_SECRET:}
     inventory: ${AUTH_INVENTORY_CLIENT_SECRET:}
+    order-web: ${AUTH_ORDER_WEB_CLIENT_SECRET:}
+    order-cart: ${ORDER_CART_CLIENT_SECRET:}
     cart: ${AUTH_CART_CLIENT_SECRET:}
     order: ${AUTH_ORDER_CLIENT_SECRET:}
   redirect-uri: ${AUTH_REDIRECT_URI:http://127.0.0.1:3000/callback}

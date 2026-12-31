@@ -19,6 +19,10 @@ public class CartSecurityConfig {
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(routes -> routes
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/checkout-carts/*")
+                                .access((auth, request) -> new AuthorizationDecision(auth.get() instanceof JwtAuthenticationToken token
+                                        && "commercehub-order-cart".equals(token.getToken().getSubject())
+                                        && token.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("SCOPE_cart.checkout.read"))))
                         .requestMatchers("/api/v1/cart", "/api/v1/cart/**").access((auth, request) ->
                                 new AuthorizationDecision(auth.get() instanceof JwtAuthenticationToken token
                                         && token.getToken().getIssuer() != null

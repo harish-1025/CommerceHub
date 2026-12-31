@@ -1,0 +1,28 @@
+CREATE TABLE IF NOT EXISTS orders (
+    id uuid PRIMARY KEY,
+    issuer text NOT NULL,
+    subject text NOT NULL,
+    checkout_key uuid NOT NULL,
+    status text NOT NULL CHECK (status IN ('PENDING_RESERVATION', 'AWAITING_PAYMENT', 'STOCK_REJECTED', 'EXPIRED')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    currency varchar(3) NOT NULL,
+    subtotal numeric NOT NULL CHECK (subtotal > 0),
+    reservation_expires_at timestamptz,
+    attempt_token uuid,
+    next_attempt_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (issuer, subject, checkout_key)
+);
+
+CREATE INDEX IF NOT EXISTS orders_due ON orders (next_attempt_at) WHERE status = 'PENDING_RESERVATION';
+CREATE INDEX IF NOT EXISTS orders_owner ON orders (issuer, subject, created_at DESC, id);
+
+CREATE TABLE IF NOT EXISTS order_items (
+    order_id uuid NOT NULL REFERENCES orders(id),
+    product_id bigint NOT NULL,
+    sku text NOT NULL,
+    name text NOT NULL,
+    quantity integer NOT NULL CHECK (quantity > 0),
+    unit_price numeric(16,4) NOT NULL CHECK (unit_price > 0),
+    PRIMARY KEY (order_id, product_id),
+    UNIQUE (order_id, sku)
+);

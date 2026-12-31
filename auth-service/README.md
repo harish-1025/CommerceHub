@@ -20,6 +20,8 @@ Each web registration has a distinct client secret held by the trusted storefron
 | commercehub-web-product-service | product-service | Sellers can request catalog.write. Staff can request catalog.categories.write. |
 | commercehub-web-inventory-service | inventory-service | Staff can request inventory.adjust. |
 | commercehub-web-cart-service | cart-service | All accounts can request cart.self when the Cart client is enabled. |
+| commercehub-web-order-service | order-service | All accounts can request orders.self. Set AUTH_ORDER_WEB_CLIENT_SECRET to enable it. |
+| commercehub-order-cart | cart-service | Order reads a shopper's cart with cart.checkout.read. Set ORDER_CART_CLIENT_SECRET in Auth and Order. |
 | commercehub-order | inventory-service | The Order backend uses client_credentials with inventory.reserve. |
 
 The web clients also support the standard openid scope. An ID token describes sign-in to the client. Send the access token to the API. New registrations are always CUSTOMER. For this milestone a trusted database operator can promote a verified account by its immutable registration UUID, e.g. `UPDATE accounts SET role = 'SELLER' WHERE id = '<account-uuid>';` in the Auth database. Verify the account owner's identity independently before assigning a privileged role. Staff and seller are distinct roles.
@@ -39,6 +41,8 @@ $env:AUTH_USER_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Hos
 $env:AUTH_PRODUCT_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Product client secret' -AsSecureString)).Password
 $env:AUTH_INVENTORY_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Inventory client secret' -AsSecureString)).Password
 $env:AUTH_CART_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Cart client secret' -AsSecureString)).Password
+$env:AUTH_ORDER_WEB_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Order storefront secret' -AsSecureString)).Password
+$env:ORDER_CART_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Order cart-reader secret' -AsSecureString)).Password
 $env:AUTH_ORDER_CLIENT_SECRET = [System.Net.NetworkCredential]::new('', (Read-Host 'Distinct Order backend secret' -AsSecureString)).Password
 $env:OIDC_ISSUER_URI = 'http://localhost:9000'
 .\mvnw.cmd spring-boot:run

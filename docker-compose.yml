@@ -53,6 +53,18 @@ services:
       - ./infrastructure/postgres/cart-db.sql:/init/cart-db.sql:ro
     command: ["psql", "-h", "postgres", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-f", "/init/cart-db.sql"]
 
+  order-db-init:
+    image: postgres:17
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: postgres
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:-order_local}
+    volumes:
+      - ./infrastructure/postgres/order-db.sql:/init/order-db.sql:ro
+    command: ["psql", "-h", "postgres", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-f", "/init/order-db.sql"]
+
   auth-db-init:
     image: postgres:17
     depends_on:
